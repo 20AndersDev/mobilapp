@@ -169,6 +169,45 @@ svg { display: block; }
 .splat { position: absolute; inset: -14%; animation: pop .12s ease-out; }
 @keyframes incoming { from { transform: scale(.35) rotate(-120deg); } to { transform: scale(1.35) rotate(60deg); } }
 
+/* Røysting, bløff, dragkamp og teikning */
+.timer { width: 100%; max-width: 560px; height: 12px; flex: none; border: 3px solid var(--ink); border-radius: 99px; overflow: hidden; background: #fff; }
+.timer i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+.total.mid { justify-content: center; }
+.stage .ask { font-size: clamp(24px, 7vw, 40px); }
+.ballotBox { width: 100%; display: grid; justify-items: center; gap: 12px; }
+.ballot { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 480px; }
+.ballot .facebox { width: min(100%, max(42px, (100dvh - 340px) / var(--rows) - 44px), 150px); }
+.ballot.many { gap: 4px; }
+.ballot.many .foe { font-size: 14px; padding: 2px; gap: 1px; }
+.ballot.many .avatar { font-size: 22px; border-width: 3px; }
+.ballot .picked .avatar { outline: 6px solid #fff; }
+.foe b { white-space: nowrap; }
+.card { background: #fff; border: 4px solid var(--ink); border-radius: 22px; padding: 14px 26px; }
+.card b { font-size: 34px; line-height: 1.15; font-weight: 900; }
+.tug { width: 100%; max-width: 620px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.team { border: 3px solid var(--ink); border-radius: 18px; padding: 10px; background: #ff7d6e; font-size: 19px; }
+.team.t1 { background: #4fc3ff; }
+.team div { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 6px; }
+.team .avatar { width: 38px; height: 38px; }
+.rope { grid-column: 1 / -1; position: relative; height: 64px; background: linear-gradient(transparent 24px, var(--ink) 24px 27px, #e8b878 27px 37px, var(--ink) 37px 40px, transparent 40px); }
+.rope i { position: absolute; top: 0; height: 64px; }
+.rope .mark { width: 5px; margin-left: -2px; background: #fff; }
+.rope .a { left: 12%; } .rope .b { left: 88%; }
+.rope .knot { width: 30px; margin-left: -15px; background: #ffcf24; border: 4px solid var(--ink); border-radius: 10px; transition: left .15s linear; }
+.paper { background: #fff; border: 4px solid var(--ink); border-radius: 18px; flex: none; width: min(100%, 100dvh - 400px); aspect-ratio: 1; }
+.sketch { justify-content: flex-start; gap: 10px; }
+.sketch:not(.typing) .paper { width: min(100%, 100dvh - 290px); touch-action: none; }
+.stage.typing.sketch { gap: 4px; justify-content: space-between; }
+.stage.sketch .big { font-size: clamp(24px, 7vw, 36px); }
+.sketch .typed { font-size: 22px; }
+.mask { font-size: 24px; font-weight: 900; letter-spacing: .08em; line-height: 1; }
+.feed { min-height: 30px; }
+.pens { display: flex; gap: 8px; justify-content: center; width: 100%; }
+.pen { width: 48px; min-height: 48px; padding: 0; border-radius: 50%; border: 4px solid var(--ink); background: var(--p); color: var(--ink); font-size: 14px; }
+.pen[aria-pressed=true] { outline: 4px solid var(--ink); outline-offset: 3px; }
+.tools { display: flex; justify-content: center; }
+.games small { display: block; font-size: 14px; font-weight: 700; }
+
 /* Val i lobbyen */
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border: 3px solid var(--ink); border-radius: 18px; padding: 4px; }
 .tabs button { background: none; color: var(--ink); min-height: 46px; border-radius: 12px; }

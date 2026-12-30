@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { GAMES } from '../games.js';
 
 class Node {
-  constructor(tag = '') { this.tag = tag; this.children = []; this.dataset = {}; this.style = { setProperty() {} }; this.classList = { add() {}, remove() {}, toggle() {} }; this.clientHeight = 600; this.on = {}; }
+  constructor(tag = '') { this.tag = tag; this.children = []; this.dataset = {}; this.style = { setProperty() {} }; this.classList = { add() {}, remove() {}, toggle() {} }; this.clientHeight = 600; this.getContext = () => new Proxy({}, { get: () => () => {}, set: () => true }); this.on = {}; }
   append(...k) { this.children.push(...k); }
   replaceChildren(...k) { this.children = k; }
   setAttribute() {} remove() {} addEventListener(t, f) { (this.on[t] ||= []).push(f); }
@@ -31,7 +31,7 @@ vm.runInContext(readFileSync(new URL('../public/app.js', import.meta.url), 'utf8
 const { T } = ctx;
 
 const items = [{ id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 1 }, { id: 'shot', name: 'Shot', one: 'shot', many: 'shots', cost: 5, max: 1 }];
-const games = GAMES.map(({ id, name, bg, rule }) => ({ id, name, bg, rule }));
+const games = GAMES.map(({ id, name, bg, rule, min = 2 }) => ({ id, name, bg, rule, min }));
 const [a, b, c] = ['Kari', 'Ola', 'Per'].map((name, i) => ({ id: `p${i}`, name, color: '#fff', score: 5 - i, bank: 5, dry: i === 0, on: true }));
 const players = [a, b, c];
 let n = 0;
@@ -46,7 +46,8 @@ const room = (x) => T.handle({ t: 'room', me: 'p0', hostId: 'p0', code: 'ABCD', 
 T.handle({ t: 'hello', code: 'ABCD', token: 't', games, items, url: 'http://x/ABCD' });
 
 room({}); ok('lobby', 'Spel alle');
-T.setMode('one'); ok('éin leik', 'Start tilfeldig leik');
+room({ players: [a, b] }); ok('for få til nokre leikar', 'Minst 3 spelarar');
+room({}); T.setMode('one'); ok('éin leik', 'Start tilfeldig leik');
 room({ tour: { i: 1, of: 3, next: 'mole' } }); ok('turnering i lobbyen', 'Neste: Muldvarpen (2 av 3)');
 room({ hostId: 'p1' }); ok('gjest i lobbyen', 'Ola vel');
 const res = players.map((p, i) => ({ id: p.id, name: p.name, color: p.color, rank: i + 1, label: 'x', pts: 1 }));
@@ -72,11 +73,17 @@ const views = [
   { k: 'ball', phase: 'in', travel: 1000, lives: 1 }, { k: 'ball', phase: 'idle', to: b, lives: 0, threw: true }, { k: 'ball', phase: 'miss', me: true, who: a, why: 'for sein', lives: 1 }, { k: 'ball', phase: 'miss', who: b, why: 'for sein', dead: true, lives: 1 },
   ...['mole', 'pig'].map((kind) => ({ k: 'mole', phase: 'up', kind, pts: 0, x: 1, y: 1, dur: 1 })), ...[undefined, 'hit', 'ouch', 'missed', 'dodged'].map((last) => ({ k: 'mole', phase: 'empty', pts: 0, last })),
   ...['p0', 'p1'].map((id) => ({ k: 'slap', i: 0, of: 14, dur: 1, pts: 0, target: players.find((p) => p.id === id), cells: [a, b, null, c] })), ...[5, 0].map((x) => ({ k: 'tomato', me: 'p0', everyone: players, lives: { p0: x, p1: 5, p2: 0 }, max: 5, load: 1, fly: 1 })),
+  ...[undefined, 'p1'].flatMap((mine) => [{ k: 'likely', phase: 'vote', r: 1, of: 6, q: 'le', people: players, ms: 9, voted: 1, need: 3, mine }, { k: 'bluff', phase: 'vote', r: 1, of: 2, cat: 'Mat', word: null, people: [b, c], ms: 9, voted: 1, need: 3, mine }]),
+  ...[[a], [a, b], []].map((top, i) => ({ k: 'likely', phase: 'reveal', r: 1, of: 6, q: 'le', top, tally: top.map((p) => ({ ...p, n: 2 })), point: !i, me: i < 2 })),
+  ...['Taco', null].flatMap((word) => [{ phase: 'card' }, { phase: 'hint', speaker: a, mine: true, ms: 9 }, { phase: 'hint', speaker: b, mine: false, ms: 9 }].map((x) => ({ k: 'bluff', r: 1, of: 2, cat: 'Mat', word, ...x }))),
+  ...[[true, true, 0], [true, false, 3], [false, true, 2], [false, false, 0]].map(([me, caught, plus]) => ({ k: 'bluff', phase: 'reveal', r: 1, of: 2, cat: 'Mat', word: 'Taco', bluffer: me ? a : b, me, caught, plus, tally: [{ ...b, n: 2 }] })),
+  ...[0, 1].flatMap((side) => [{ phase: 'ready' }, { phase: 'pull', pos: 0.2, ms: 9 }, { phase: 'won', won: 0, pos: -1 }].map((x) => ({ k: 'tug', side, teams: [[a, c], [b]], wins: [1, 0], ...x }))),
+  ...[{ phase: 'draw', word: 'HUS', swap: true, lines: [] }, { phase: 'draw', word: 'HUS', lines: [{ c: 5, p: [1, 2, 3, 4] }] }, { phase: 'guess', mask: '_ _ _', lines: [] }, { phase: 'guess', mask: '_', right: 150, word: 'HUS', lines: [] }, { phase: 'reveal', word: 'HUS', lines: [], right: [], plus: 0 }, { phase: 'reveal', word: 'HUS', lines: [], right: [{ ...a, n: 150 }], plus: 150 }].map((x) => ({ k: 'draw', i: 0, of: 3, ms: 9, drawer: b, ...x })),
   { k: 'taps', dur: 8000 }, { k: 'clock', phase: 'run', target: 6000, hide: 2000 }, { k: 'clock', phase: 'stopped' }, { k: 'stroop', phase: 'q', i: 1, of: 10, word: 'raud', ink: 'blå', options: ['raud'] }, { k: 'stroop', phase: 'done' },
 ];
 room({ phase: 'play', game: 'bomb', playing: false }); ok('ventar på neste leik');
 assert.deepEqual([...new Set(views.map((v) => v.k))].sort(), games.map((g) => g.id).sort());
-const patches = { slap: [{ result: 'hit', pts: 5 }, { result: 'wrong', pts: 5 }, { slapper: b }], tomato: [{ incoming: { id: 1, from: b, x: 5, y: 5 } }, { lives: { p0: 4, p1: 5, p2: 0 }, splat: { id: 'p0', from: b } }, { lives: { p0: 0, p1: 4, p2: 0 }, splat: { id: 'p1', from: a } }] };
+const patches = { likely: [{ voted: 2 }], tug: [{ pos: 0.5 }], draw: [{ ink: { go: true, c: 0, p: [1, 2] } }, { undo: 1 }, { clear: 1 }, { feed: { who: b, text: 'KU' } }, { feed: { who: b, text: null } }, { near: 'HUSS' }, { mask: 'H _ _' }, { right: 150, word: 'HUS' }], slap: [{ result: 'hit', pts: 5 }, { result: 'wrong', pts: 5 }, { slapper: b }], tomato: [{ incoming: { id: 1, from: b, x: 5, y: 5 } }, { lives: { p0: 4, p1: 5, p2: 0 }, splat: { id: 'p0', from: b } }, { lives: { p0: 0, p1: 4, p2: 0 }, splat: { id: 'p1', from: a } }] };
 for (const v of views) {
   for (const data of patches[v.k] || []) { T.handle({ t: 'view', v: { ...v, n: 1 }, age: 0 }); T.handle({ t: 'patch', n: 1, data }); ok(`${v.k} ${Object.keys(data)}`); } T.handle({ t: 'view', v: { ...v, n: 1 }, age: 0 }); ok(`${v.k} ${v.phase}`); }
 console.log(`✓ ${n} skjermar blir teikna utan feil`);

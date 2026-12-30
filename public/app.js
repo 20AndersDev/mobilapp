@@ -36,6 +36,10 @@ const ART = {
   slap: `<circle cx="42" cy="56" r="34" fill="#ffd9b8" stroke="${INK}" stroke-width="6"/><path d="m26 46 10 5-10 5M46 48h10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M30 74c6-7 16-7 22 0" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M66 40c-3-10 2-14 7-8l1-20c1-6 8-5 8 0v14l3-12c2-5 8-3 7 2l-2 24c0 12-18 14-24 0z" fill="#fff" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>`,
   tomato: `<circle cx="50" cy="57" r="37" fill="#ff4a3d"/><path d="M50 94a37 37 0 0 0 33-54c1 26-20 44-52 49a37 37 0 0 0 19 5z" fill="#d42f2a"/><path d="M50 26 30 18l8 12-14 6 18 1 8 12 8-12 18-1-14-6 8-12z" fill="#2f9e4f"/><path d="M50 26V10" stroke="#2f9e4f" stroke-width="7" stroke-linecap="round"/><ellipse cx="30" cy="52" rx="5" ry="9" transform="rotate(25 30 52)" fill="#fff" opacity=".7"/>`,
   splat: `<path d="M50 12c8 0 8 14 16 14s14-10 20-4-4 14-2 22 14 6 12 14-14 4-18 12 6 14-1 19-12-7-20-6-9 14-16 12-4-14-12-17-16 5-18-3 11-9 11-17-13-11-8-18 14 2 20-3 8-25 16-25z" fill="#ff4a3d"/><circle cx="42" cy="46" r="5" fill="#ffc9a8"/><circle cx="60" cy="56" r="5" fill="#ffc9a8"/><circle cx="48" cy="66" r="4" fill="#ffc9a8"/>`,
+  likely: `<path d="M10 14h80v54H56L38 90V68H10z" fill="#fff" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M39 34c1-13 23-13 22 1 0 8-11 8-11 15" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><circle cx="50" cy="59" r="4.5" fill="${INK}"/>`,
+  bluff: `<path d="M8 32c14-10 30-6 42 2 12-8 28-12 42-2 0 26-10 42-24 42-9 0-13-8-18-8s-9 8-18 8C18 74 8 58 8 32z" fill="#ff4f9a" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M22 46c6-6 16-5 19 3-6 6-16 5-19-3zM78 46c-6-6-16-5-19 3 6 6 16 5 19-3z" fill="#fff" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`,
+  draw: `<path d="m18 82 6-22L70 14l16 16-46 46z" fill="#ffcf24" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="m18 82 6-22 16 16z" fill="#fff" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/><path d="m60 24 16 16" stroke="${INK}" stroke-width="5"/><path d="M48 90c10-8 18 6 40-4" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>`,
+  tug: `<path d="M2 50h96" stroke="${INK}" stroke-width="20"/><path d="M2 50h96" stroke="#e8b878" stroke-width="10"/><path d="m16 45 8 10M32 45l8 10M62 45l8 10M78 45l8 10" stroke="${INK}" stroke-width="3"/><path d="M42 34h16v30l12 22-20-8-20 8 12-22z" fill="#ff4a3d" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>`,
   taps: `<g fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"><path d="M44 6v8M20 16l6 6M68 16l-6 6"/></g><path d="M36 60V32a8 8 0 0 1 16 0v20l24 6c8 2 10 8 9 14l-4 24H44L24 70c-6-8 4-16 12-10z" fill="#fff" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>`,
   clock: `<path d="M42 4h16v12H42z" fill="${INK}"/><circle cx="50" cy="56" r="37" fill="#fff" stroke="${INK}" stroke-width="7"/><path d="M50 56V32" stroke="#ff5a4e" stroke-width="7" stroke-linecap="round"/><circle cx="50" cy="56" r="6" fill="${INK}"/>`,
   kveld: `<path d="M28 10h44v26c0 16-9 26-22 26S28 52 28 36z" fill="#ffcf24" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M28 18H12c0 16 6 24 18 26M72 18h16c0 16-6 24-18 26M50 62v18M30 90h40" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>`,
@@ -248,22 +252,25 @@ const home = () => {
 
 const enough = () => room.players.filter((p) => p.on).length >= 2;
 const itemText = (items, bag = {}) => items.filter((x) => bag[x.id]).map((x) => count(bag[x.id], x.one, x.many)).join(', ');
+const playable = (g) => room.players.filter((p) => p.on).length >= (g.min || 2);
+const few = (g) => enough() && !playable(g) && h('small', {}, `Minst ${g.min} spelarar`);
 let mode = 'tour', picked = null; // kva verten har valt i lobbyen
 const singlePicker = () => h('div', { class: 'stack' },
   h('button', { class: 'wide', disabled: !enough(), onclick: () => tell({ t: 'start', game: 'miks' }) }, enough() ? 'Start tilfeldig leik' : 'Ventar på minst éin til'),
   h('div', { class: 'games' }, info.games.map((g) => h('button', {
-    vars: { '--g': g.bg }, disabled: !enough(), onclick: () => tell({ t: 'start', game: g.id }),
-  }, svg(g.id), g.name))));
+    vars: { '--g': g.bg }, disabled: !playable(g), onclick: () => tell({ t: 'start', game: g.id }),
+  }, svg(g.id), h('span', {}, g.name, few(g))))));
 const tourPicker = () => {
   picked ||= new Set(info.games.map((g) => g.id));
-  const all = picked.size === info.games.length;
+  const can = info.games.filter((g) => !enough() || playable(g)), chosen = can.filter((g) => picked.has(g.id)).map((g) => g.id);
+  const all = chosen.length === can.length;
   return h('div', { class: 'stack' },
-    h('button', { class: 'wide', disabled: !enough() || !picked.size, onclick: () => tell({ t: 'tour', games: [...picked] }) },
-      !enough() ? 'Ventar på minst éin til' : !picked.size ? 'Vel minst éin leik' : all ? `Spel alle ${picked.size} leikane` : `Spel ${count(picked.size, 'leik', 'leikar')}`),
+    h('button', { class: 'wide', disabled: !enough() || !chosen.length, onclick: () => tell({ t: 'tour', games: chosen }) },
+      !enough() ? 'Ventar på minst éin til' : !chosen.length ? 'Vel minst éin leik' : all ? `Spel alle ${chosen.length} leikane` : `Spel ${count(chosen.length, 'leik', 'leikar')}`),
     h('div', { class: 'games' }, info.games.map((g) => h('button', {
-      class: picked.has(g.id) ? '' : 'unpicked', vars: { '--g': g.bg }, 'aria-pressed': String(picked.has(g.id)),
+      class: picked.has(g.id) ? '' : 'unpicked', disabled: !can.includes(g), vars: { '--g': g.bg }, 'aria-pressed': String(picked.has(g.id)),
       onclick: () => { picked.has(g.id) ? picked.delete(g.id) : picked.add(g.id); render(); },
-    }, h('span', { class: 'pick' }, svg(g.id), h('i', { 'aria-hidden': 'true' }, picked.has(g.id) ? '✓' : '')), g.name))),
+    }, h('span', { class: 'pick' }, svg(g.id), h('i', { 'aria-hidden': 'true' }, picked.has(g.id) ? '✓' : '')), h('span', {}, g.name, few(g))))),
     h('button', { class: 'quiet', onclick: () => { picked = new Set(all ? [] : info.games.map((g) => g.id)); render(); } }, all ? 'Fjern alle' : 'Vel alle'));
 };
 const tab = (id, label) => h('button', { 'aria-pressed': String(mode === id), onclick: () => { mode = id; render(); } }, label);
@@ -404,10 +411,10 @@ const results = () => {
     if (mine?.rank === 1) fanfare();
   }
   const total = [...room.players].sort((a, b) => b.score - a.score);
-  const last = room.tour && !room.tour.next;
+  const last = room.tour && !room.tour.next, winners = room.results.filter((r) => r.rank === 1);
   paint(g.bg, false, h('div', { class: 'results' },
     avatar(room.results[0], 'huge-face'),
-    h('h1', { css: { fontSize: 'clamp(36px, 11vw, 56px)' } }, mine?.rank === 1 ? 'Du vann!' : `${room.results[0].name} vann!`),
+    h('h1', { css: { fontSize: 'clamp(36px, 11vw, 56px)' } }, mine?.rank === 1 ? 'Du vann!' : `${winners.length > 3 ? `${winners.length} stykk` : winners.map((r) => r.name).join(' og ')} vann!`),
     h('ol', { class: 'rows' }, room.results.map((r) => h('li', { vars: { '--c': r.id === room.me ? '#fff' : r.color } },
       h('span', { class: 'n' }, String(r.rank)),
       h('div', {}, h('div', { class: 'name' }, r.name), h('div', { class: 'sub' }, r.label)),
@@ -469,7 +476,207 @@ const boomScreen = (v) => {
     : stage(avatar(v.who, 'huge-face'), h('div', { class: 'big' }, 'Det small hos ', who(v.who)), h('p', { class: 'rule' }, v.left > 1 ? `${v.left} er framleis med` : 'Då har vi ein vinnar!')));
 };
 
+/* ---------- Delar fleire leikar brukar ---------- */
+// Strek som krympar til tida er ute.
+const timer = (v) => {
+  const bar = h('i'), end = v.t0 + v.ms;
+  loop((t) => { bar.style.transform = `scaleX(${Math.max(0, Math.min(1, (end - t) / v.ms))})`; });
+  return h('div', { class: 'timer', 'aria-hidden': 'true' }, bar);
+};
+const tallyList = (v) => h('div', { class: 'total mid' }, v.tally.slice(0, 8).map((p) => tag(p, h('b', {}, String(p.n)))));
+// Røystesetel med fjes. Røysta er hemmeleg og kan ikkje gjerast om.
+const ballot = (v) => {
+  const n = v.people.length, cols = n > 12 ? 5 : n > 9 ? 4 : n > 4 ? 3 : 2, note = h('p', { class: 'rule' });
+  const buttons = v.people.map((p) => onTap(h('button', { class: 'foe', 'aria-label': p.name }, h('span', { class: 'facebox' }, avatar(p, 'fill')), h('b', {}, p.name)), () => {
+    if (v.mine) return;
+    v.mine = p.id;
+    beep(600, 0.08);
+    buzz(30);
+    input({ to: p.id });
+    show();
+  }));
+  const show = () => {
+    buttons.forEach((b, i) => { b.classList.toggle('picked', v.people[i].id === v.mine); b.classList.toggle('dead', !!v.mine && v.people[i].id !== v.mine); });
+    note.textContent = v.mine ? `Du har røysta. ${v.voted} av ${v.need} er klare` : 'Trykk på eit fjes';
+  };
+  show();
+  v.onpatch = show;
+  return h('div', { class: 'ballotBox' }, h('div', { class: `ballot${n > 9 ? ' many' : ''}`, vars: { '--n': cols, '--rows': Math.ceil(n / cols) } }, buttons), note, timer(v));
+};
+// Eige tastatur: iPhone opnar ikkje sitt eige når skjermen kjem av seg sjølv.
+const keyboard = (go, press) => {
+  const key = (k, label = k, cls = '') => onTap(h('button', { class: cls, 'aria-label': k === 'del' ? 'Slett' : label }, label), () => press(k));
+  const onKey = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key === 'Enter' ? 'send' : e.key === 'Backspace' ? 'del' : /^[a-zæøå]$/i.test(e.key) ? e.key.toUpperCase() : null;
+    if (k) { e.preventDefault(); press(k); }
+  };
+  addEventListener('keydown', onKey);
+  cleanup.push(() => removeEventListener('keydown', onKey));
+  return h('div', { class: 'keys' },
+    h('div', {}, [...'QWERTYUIOPÅ'].map((k) => key(k))),
+    h('div', {}, [...'ASDFGHJKLØÆ'].map((k) => key(k))),
+    h('div', {}, [...'ZXCVBNM'].map((k) => key(k)), key('del', '⌫', 'del')),
+    key('send', go, 'go'));
+};
+// Teikneark. Punkta går frå 0 til 1000, så teikninga er lik på alle skjermar.
+const PENS = [INK, '#ff3b30', '#1f7bff', '#1fa84a', '#ffb800', '#ffffff'], PEN_NAMES = ['Svart', 'Raud', 'Blå', 'Grøn', 'Gul', 'Viskelêr'];
+const canvas = (from) => {
+  const node = h('canvas', { class: 'paper', width: 800, height: 800 }), ctx = node.getContext('2d');
+  const lines = from.map((l) => ({ c: l.c, p: [...l.p] }));
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const stroke = (l, start) => {
+    ctx.strokeStyle = PENS[l.c];
+    ctx.lineWidth = l.c === 5 ? 60 : 12;
+    ctx.beginPath();
+    ctx.moveTo(l.p[start] * 0.8, l.p[start + 1] * 0.8);
+    for (let i = start; i < l.p.length; i += 2) ctx.lineTo(l.p[i] * 0.8, l.p[i + 1] * 0.8);
+    ctx.stroke();
+  };
+  const all = () => { ctx.clearRect(0, 0, 800, 800); lines.forEach((l) => stroke(l, 0)); };
+  all();
+  return {
+    node,
+    ink({ go, c, p }) {
+      if (go || !lines.length) lines.push({ c, p: [] });
+      const l = lines[lines.length - 1], start = Math.max(0, l.p.length - 2);
+      l.p.push(...p);
+      stroke(l, start);
+    },
+    undo() { lines.pop(); all(); },
+    clear() { lines.length = 0; all(); },
+  };
+};
+
 const SCREENS = {
+  likely(v) {
+    const top = h('p', { class: 'rule' }, `Runde ${v.r} av ${v.of}`);
+    const q = h('div', { class: 'big ask' }, `Kven er mest sannsynleg til å ${v.q}?`);
+    if (v.phase === 'vote') return paint('#b79bff', true, stage(top, q, ballot(v)));
+    if (v.point) { beep(660, 0.1); beep(990, 0.2, 'sine', 0.2); }
+    if (v.me) buzz([60, 40, 60]);
+    paint(v.point ? '#2ff07c' : '#b79bff', true, stage(q,
+      v.top.length ? h('div', { class: 'faces' }, v.top.slice(0, 3).map((p) => avatar(p, 'huge-face'))) : null,
+      h('div', { class: 'big' }, !v.top.length ? 'De er heilt usamde!' : v.me && v.top.length === 1 ? 'Det er deg!' : `${v.top.map((p) => p.name).join(' og ')}!`),
+      tallyList(v),
+      h('p', { class: 'rule' }, v.point ? 'Du røysta som fleirtalet. Eitt poeng!' : 'Ingen poeng til deg denne gongen.')));
+  },
+
+  bluff(v) {
+    // Same farge og oppsett til alle, så ingen kan sjå på skjermen kven som bløffar.
+    const secret = h('div', { class: 'card' }, h('p', {}, `Kategori: ${v.cat}`), h('b', {}, v.word || 'Du bløffar!'));
+    const top = h('p', { class: 'rule' }, `Runde ${v.r} av ${v.of}`);
+    if (v.phase === 'card') return paint('#ffd23f', true, stage(top, h('div', { class: 'big' }, 'Ikkje vis skjermen!'), secret,
+      h('p', { class: 'rule' }, v.word ? 'Éin av dei andre veit ikkje ordet.' : 'Dei andre har eit ord. Lat som du veit det.')));
+    if (v.phase === 'hint') {
+      if (v.mine) { buzz([80, 40, 80]); beep(700, 0.12); }
+      const done = v.mine && onTap(h('button', { class: 'wide' }, 'Ferdig'), () => { input({ done: 1 }); done.disabled = true; });
+      return paint('#ffd23f', true, stage(secret, avatar(v.speaker, 'huge-face'),
+        h('div', { class: 'big' }, v.mine ? 'Din tur! Sei eitt hint høgt' : [who(v.speaker), ' gir eit hint']),
+        h('p', { class: 'rule' }, v.mine ? 'Ikkje sei sjølve ordet, og ikkje gjer det for lett for bløffaren.' : 'Høyr godt etter.'), done, timer(v)));
+    }
+    if (v.phase === 'vote') return paint('#ffd23f', true, stage(h('div', { class: 'big' }, 'Kven bløffar?'), h('p', { class: 'rule' }, 'Snakk saman, og røyst så.'), ballot(v)));
+    if (v.plus) fanfare(); else beep(180, 0.3, 'sawtooth', 0.2, 80);
+    paint(v.plus ? '#2ff07c' : '#ffd23f', true, stage(avatar(v.bluffer, 'huge-face'),
+      h('div', { class: 'big' }, v.me ? 'Du bløffa' : [who(v.bluffer), ' bløffa'], v.caught ? ' og vart teken!' : ' og kom seg unna!'),
+      h('p', { class: 'rule' }, 'Ordet var ', h('b', {}, v.word)), tallyList(v),
+      h('p', { class: 'rule' }, v.plus ? `${v.plus} poeng til deg!` : 'Ingen poeng til deg denne gongen.')));
+  },
+
+  tug(v) {
+    const bg = ['#ff7d6e', '#4fc3ff'][v.side], names = ['Raudt lag', 'Blått lag'];
+    const knot = h('i', { class: 'knot' });
+    const place = () => { knot.style.left = `${50 + Math.max(-1, Math.min(1, v.pos || 0)) * 38}%`; };
+    place();
+    const field = h('div', { class: 'tug' }, v.teams.map((t, s) => h('div', { class: `team t${s}` }, h('b', {}, `${names[s]} ${v.wins[s]}`), h('div', {}, t.map((p) => avatar(p))))),
+      h('div', { class: 'rope' }, h('i', { class: 'mark a' }), h('i', { class: 'mark b' }), knot));
+    if (v.phase === 'ready') { beep(440, 0.1); return paint(bg, true, stage(h('div', { class: 'big' }, `Du er på ${v.side ? 'blått' : 'raudt'} lag`), field, h('p', { class: 'rule' }, `Dra tauet mot ${v.side ? 'høgre' : 'venstre'}. Gjer deg klar!`))); }
+    if (v.phase === 'won') {
+      const mine = v.won === v.side;
+      if (mine) fanfare(); else beep(180, 0.4, 'sawtooth', 0.2, 60);
+      return paint(mine ? '#2ff07c' : bg, true, stage(h('div', { class: 'big' }, mine ? 'De vann runda!' : `${names[v.won]} vann runda`), field));
+    }
+    let c = 0, sent = 0;
+    const n = h('div', { class: 'huge' }, 'TREKK!');
+    paint(bg, true, onTap(stage(timer(v), field, n, h('p', { class: 'rule' }, 'Trykk kvar som helst')), () => {
+      n.textContent = ++c;
+      n.style.transform = `rotate(${c % 2 ? -4 : 4}deg)`;
+      beep(200 + (c % 20) * 10, 0.03);
+    }));
+    buzz(100);
+    every(120, () => { if (c !== sent) input({ c: sent = c }); });
+    v.onpatch = place;
+  },
+
+  draw(v) {
+    const pen = canvas(v.lines);
+    if (v.phase === 'reveal') {
+      if (v.plus) fanfare();
+      return paint(v.plus ? '#2ff07c' : '#7fd4ff', true, stage(h('div', { class: 'big' }, `Det var ${v.word.toLowerCase()}`), pen.node,
+        v.right.length ? tallyList({ tally: v.right }) : h('p', { class: 'rule' }, 'Ingen klarte det!'),
+        h('p', { class: 'rule' }, v.plus ? `${v.plus} poeng til deg!` : 'Teikna av ', v.plus ? null : who(v.drawer))));
+    }
+    const feed = h('p', { class: 'feed' });
+    const said = (d) => {
+      if (!d.feed) return;
+      feed.replaceChildren(who(d.feed.who), d.feed.text ? ` ${d.feed.text}` : ' klarte det!');
+      if (!d.feed.text) beep(880, 0.15, 'sine', 0.2, 1200);
+    };
+    if (v.phase === 'draw') {
+      buzz([80, 40, 80]);
+      beep(700, 0.12);
+      const act = (label, m, fn) => onTap(h('button', { class: 'quiet' }, label), () => { flush(); fn?.(); input(m); });
+      const swap = v.swap && !v.lines.length && act('Byt ord', { swap: 1 });
+      let c = 0, buf = null, at = null;
+      const flush = () => { if (buf?.p.length) { input(buf); buf = { p: [] }; } };
+      const add = (e, go) => {
+        const r = pen.node.getBoundingClientRect(), x = Math.round((e.clientX - r.left) / r.width * 1000), y = Math.round((e.clientY - r.top) / r.height * 1000);
+        if (!go && Math.hypot(x - at[0], y - at[1]) < 5) return;
+        at = [x, y];
+        if (go) { flush(); buf = { go: 1, c, p: [] }; }
+        buf.p.push(x, y);
+        pen.ink({ go, c, p: at });
+      };
+      let finger = null;
+      onTap(pen.node, (e) => { if (finger != null) return; finger = e.pointerId; pen.node.setPointerCapture?.(finger); swap && swap.remove(); add(e, true); });
+      pen.node.addEventListener('pointermove', (e) => { if (e.pointerId === finger) add(e, false); });
+      ['pointerup', 'pointercancel'].forEach((t) => pen.node.addEventListener(t, (e) => { if (e.pointerId === finger) { finger = null; flush(); } }));
+      every(60, flush);
+      const colors = PENS.map((p, i) => onTap(h('button', { class: 'pen', vars: { '--p': p }, 'aria-label': PEN_NAMES[i], 'aria-pressed': String(!i) }, i === 5 ? 'Visk' : ''), () => {
+        c = i;
+        colors.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+      }));
+      v.onpatch = said;
+      return paint('#7fd4ff', true, h('div', { class: 'stage sketch' }, timer(v), h('div', { class: 'big' }, `Teikn: ${v.word.toLowerCase()}`), pen.node,
+        h('div', { class: 'pens' }, colors),
+        h('div', { class: 'tools' }, act('Angre', { undo: 1 }, pen.undo), act('Tøm arket', { clear: 1 }, pen.clear), swap), feed));
+    }
+    let w = '';
+    const mask = h('div', { class: 'mask' }), typed = h('div', { class: 'typed' });
+    const show = () => {
+      mask.textContent = v.right ? v.word : v.mask;
+      typed.textContent = v.right ? `Rett! ${v.right} poeng` : w || `${v.mask.split(' ').length} bokstavar`;
+      typed.classList.toggle('blank', !w && !v.right);
+    };
+    const keys = keyboard('Gjett', (k) => {
+      if (k === 'send') { if (w) input({ guess: w }); w = ''; } else w = k === 'del' ? w.slice(0, -1) : (w + k).slice(0, 20);
+      show();
+    });
+    show();
+    const good = () => { document.body.style.setProperty('--bg', '#2ff07c'); keys.style.visibility = 'hidden'; };
+    v.onpatch = (d) => {
+      if (d.ink) pen.ink(d.ink);
+      if (d.undo) pen.undo();
+      if (d.clear) pen.clear();
+      said(d);
+      if (d.right) { good(); fanfare(); }
+      show();
+      if (d.near) { typed.textContent = `${d.near} er nesten rett!`; buzz(60); }
+    };
+    paint('#7fd4ff', true, h('div', { class: 'stage typing sketch' }, timer(v), h('p', {}, who(v.drawer), ` teiknar (${v.i + 1} av ${v.of})`), pen.node, mask, typed, feed, keys));
+    if (v.right) good();
+  },
+
   slap(v) {
     const pts = h('p', { class: 'top big' }, String(v.pts)), say = h('p', { class: 'low rule' }, `${v.i + 1} av ${v.of}`);
     let used = !!v.result;
@@ -599,20 +806,7 @@ const SCREENS = {
       input({ typing: w });
     };
     show();
-    // Eige tastatur: iPhone opnar ikkje sitt eige når bomba kjem av seg sjølv.
-    const key = (k, label = k, cls = '') => onTap(h('button', { class: cls, 'aria-label': k === 'del' ? 'Slett' : label }, label), () => press(k));
-    const keys = h('div', { class: 'keys' },
-      h('div', {}, [...'QWERTYUIOPÅ'].map((k) => key(k))),
-      h('div', {}, [...'ASDFGHJKLØÆ'].map((k) => key(k))),
-      h('div', {}, [...'ZXCVBNM'].map((k) => key(k)), key('del', '⌫', 'del')),
-      key('send', 'Send bomba', 'go'));
-    const onKey = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key === 'Enter' ? 'send' : e.key === 'Backspace' ? 'del' : /^[a-zæøå]$/i.test(e.key) ? e.key.toUpperCase() : null;
-      if (k) { e.preventDefault(); press(k); }
-    };
-    addEventListener('keydown', onKey);
-    cleanup.push(() => removeEventListener('keydown', onKey));
+    const keys = keyboard('Send bomba', press);
     v.onpatch = (d) => {
       if (d.err) { err.textContent = d.err; beep(140, 0.2); buzz(120); }
       v.showVotes?.();

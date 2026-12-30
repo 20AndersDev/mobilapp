@@ -19,6 +19,7 @@ const until = async (fn, ms, what) => {
   while (!fn()) { if (Date.now() - t > ms) throw new Error(`Tidsavbrot: ${what}`); await sleep(20); }
 };
 
+const answers = {}; // teiknaren «ropar» ordet til dei andre robotane
 const bot = (skill, key) => {
   const b = { room: null, hello: null, nope: null, views: 0 };
   const act = (v) => {
@@ -29,6 +30,11 @@ const bot = (skill, key) => {
       const ok = (v.prompt.start || 'X') + Array.from({ length: 6 }, () => 'ABDEFGHIKLMNO'[Math.floor(Math.random() * 13)]).join('') + (v.prompt.has || '');
       send(900, { word: ok.toLowerCase() });
     }
+    if (v.phase === 'vote') send(100 + skill * 50, { to: v.people[skill === 3 ? 1 : 0].id });
+    if (v.k === 'bluff' && v.phase === 'hint' && v.mine) send(300, { done: 1 });
+    if (v.k === 'tug' && v.phase === 'pull') [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].forEach((i) => send(i * 500, { c: i * (3 + skill) }));
+    if (v.k === 'draw' && v.phase === 'draw') { answers[key] = v.word; send(100, { go: 1, c: 1, p: [1, 2, 3, 4] }); }
+    if (v.k === 'draw' && v.phase === 'guess') setTimeout(() => { if (skill === 3) b.ws.send(JSON.stringify({ t: 'in', n: v.n, guess: 'feil' })); send(skill === 3 ? 500 : 0, { guess: answers[key].toLowerCase() }); }, 500 + skill * 200);
     if (v.k === 'slap') {
       const right = v.cells.findIndex((c) => c?.id === v.target.id), wrong = v.cells.findIndex((c) => c && c.id !== v.target.id);
       send(150 + skill * 150, { c: skill === 3 ? wrong : right, ms: 150 + skill * 150 });
@@ -78,6 +84,8 @@ const playOne = async (game) => {
   assert.equal(r[0].rank, 1);
   assert.ok(r.every((x) => x.label && !/NaN|undefined/.test(x.label)));
   if (['react', 'clock', 'stroop', 'slap'].includes(game.id)) assert.equal(r[0].name, 'Kari');
+  if (game.id === 'tug') assert.deepEqual(r.map((x) => x.rank), [1, 1, 3, 3]);
+  if (game.id === 'draw') assert.ok(r.every((x) => parseInt(x.label) > 100), 'alle får poeng for å gjette og teikne');
   if (game.id === 'taps') assert.equal(r[0].name, 'Ola 3');
   if (['mole', 'slap'].includes(game.id)) assert.equal(r[3].name, 'Ola 3');
   console.log(`✓ ${game.name}: ${r.map((x) => `${x.rank}. ${x.name} (${x.label})`).join(', ')}`);
@@ -263,8 +271,94 @@ const blocking = async () => {
   console.log('✓ Tomatkrig: kast, blokk og lading');
 };
 
+const start = async (key, n, game) => {
+  const bots = Array.from({ length: n }, (_, i) => bot(i, key));
+  bots.forEach((b) => { b.manual = true; });
+  await bots[0].open({ t: 'create', name: 'A' });
+  for (const b of bots.slice(1)) await b.open({ t: 'join', code: bots[0].room.code, name: 'B' });
+  bots[0].ws.send(JSON.stringify({ t: 'start', game }));
+  return bots;
+};
+const say = (b, m) => b.ws.send(JSON.stringify({ t: 'in', n: b.v.n, ...m }));
+
+const secrets = async () => {
+  const bots = await start('sec', 4, 'bluff');
+  await until(() => bots.every((b) => b.v?.phase === 'card'), 8000, 'bløffen i gang');
+  const liar = bots.find((b) => b.v.word === null), honest = bots.filter((b) => b !== liar);
+  assert.equal(new Set(honest.map((b) => b.v.word)).size, 1);
+  assert.ok(honest[0].v.word && honest.length === 3, 'berre éin manglar ordet');
+  for (let i = 0; i < 4; i++) {
+    await until(() => bots.every((b) => b.v.phase === 'hint') && bots.some((b) => b.v.mine), 9000, 'hint');
+    const now = bots.find((b) => b.v.mine), n = now.v.n;
+    say(bots.find((b) => b !== now), { done: 1 }); // berre den som har turen
+    await sleep(100);
+    assert.equal(now.v.n, n);
+    say(now, { done: 1 });
+    await until(() => now.v.n !== n, 1000, 'neste tur');
+  }
+  await until(() => bots.every((b) => b.v.phase === 'vote'), 1000, 'røysting');
+  say(liar, { to: liar.room.me }); // kan ikkje røyste på seg sjølv
+  await sleep(100);
+  assert.equal(liar.v.voted, 0);
+  honest.forEach((b) => say(b, { to: liar.room.me }));
+  await sleep(100);
+  say(honest[0], { to: honest[1].room.me }); // berre éi røyst
+  say(liar, { to: honest[0].room.me });
+  await until(() => bots.every((b) => b.v.phase === 'reveal'), 2000, 'avsløring');
+  assert.deepEqual([liar.v.caught, liar.v.plus, ...honest.map((b) => b.v.plus)], [true, 0, 2, 2, 2]);
+  bots.forEach((b) => b.ws.close());
+  console.log('✓ Bløffen: hemmeleg ord, turar og røysting');
+};
+
+const sketch = async () => {
+  const bots = await start('dr', 3, 'draw');
+  await until(() => bots.every((b) => b.v?.lines), 8000, 'teikning i gang');
+  const d = bots.find((b) => b.v.phase === 'draw'), [x, y] = bots.filter((b) => b !== d), first = d.v.word;
+  assert.ok(!('word' in x.v), 'ordet er hemmeleg');
+  say(d, { swap: 1 });
+  await until(() => d.v.word !== first, 1000, 'nytt ord');
+  await sleep(100);
+  const word = d.v.word;
+  say(x, { go: 1, c: 0, p: [1, 1] }); // berre teiknaren teiknar
+  for (const bad of [{ go: 1, c: 9, p: [1, 1] }, { go: 1, c: 0, p: [1] }, { go: 1, c: 0, p: ['a', 1] }, { p: [1, 1] }]) say(d, bad);
+  say(d, { go: 1, c: 1, p: [-5, 20.4] });
+  say(d, { p: [2000, 40] });
+  say(d, { swap: 1 }); // for seint å byte
+  say(d, { guess: word });
+  await until(() => x.v.ink && !x.v.ink.go, 1000, 'streken');
+  assert.deepEqual(x.v.ink.p, [1000, 40]);
+  assert.equal(d.v.word, word);
+  y.ws.terminate();
+  await y.open({ t: 'rejoin', code: y.hello.code, token: y.hello.token });
+  await until(() => y.v.lines.length, 1000, 'heile teikninga tilbake');
+  assert.deepEqual(y.v.lines, [{ c: 1, p: [0, 20, 1000, 40] }]);
+  say(x, { guess: 'qqq' });
+  await until(() => y.v.feed?.text === 'QQQ', 1000, 'feil gjett blir vist');
+  await sleep(350);
+  say(x, { guess: word });
+  await until(() => x.v.right, 1000, 'rett svar');
+  await sleep(100);
+  assert.equal(y.v.feed.text, null, 'svaret blir ikkje røpt');
+  say(y, { guess: word });
+  await until(() => bots.every((b) => b.v.phase === 'reveal'), 2000, 'fasit');
+  assert.ok(d.v.plus > 100 && x.v.plus >= y.v.plus);
+  bots.forEach((b) => b.ws.close());
+  console.log('✓ Teikn og gjett: strekar, nettbrot, hemmeleg ord og poeng');
+};
+
+const tooFew = async () => {
+  const [a, b] = await start('few', 2, 'bluff');
+  await sleep(200);
+  assert.equal(a.room.phase, 'lobby', 'Bløffen treng tre');
+  a.ws.send(JSON.stringify({ t: 'tour', games: ['bluff', 'likely', 'clock'] }));
+  await until(() => b.room.phase === 'intro', 1000, 'turnering');
+  assert.deepEqual([b.room.game, b.room.tour.of], ['clock', 1]);
+  [a, b].forEach((x) => x.ws.close());
+  console.log('✓ Leikar som treng fleire spelarar, blir hoppa over');
+};
+
 let bad = 0;
-await Promise.all([...GAMES.map((g) => playOne(g)), reconnect(), wordRules(), skipsGone(), evening(), selfies(), blocking()].map((p) => p.catch((e) => { bad++; console.error('✗', e.message); })));
+await Promise.all([...GAMES.map((g) => playOne(g)), reconnect(), wordRules(), skipsGone(), evening(), selfies(), blocking(), secrets(), sketch(), tooFew()].map((p) => p.catch((e) => { bad++; console.error('✗', e.message); })));
 try {
   const s = await (await fetch(`http://localhost:${PORT}/api/history`)).json();
   assert.equal(s.total, GAMES.length + 2);

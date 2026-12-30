@@ -11,7 +11,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_PLAYERS = 20;
 const COLORS = ['#ff5a4e', '#1fb8ff', '#ffcf24', '#35c46a', '#ff4f9a', '#9b7bff', '#ff8a1f', '#12c2b0', '#c6e635', '#ff9fc6', '#8fd3ff', '#e0b080'];
 const POINTS = [5, 3, 2];
-const CATALOG = GAMES.map(({ id, name, bg, rule }) => ({ id, name, bg, rule }));
+const CATALOG = GAMES.map(({ id, name, bg, rule, min = 2 }) => ({ id, name, bg, rule, min }));
+const fits = (game, n) => n >= (game.min || 2);
 // Straff ein kan kjøpe til andre for poeng. Legg gjerne til fleire her.
 const ITEMS = [
   { id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 2, max: 10 }, // max: kor mange éin person kan få på ein kveld
@@ -125,8 +126,11 @@ const startGame = (room, id) => {
   if (!game) {
     // Miks: tek leikane i tilfeldig rekkjefølgje, og alle éin gong før nokon kjem igjen.
     if (!room.bag?.length) room.bag = GAMES.filter((x) => x !== room.game);
-    game = room.bag[randomInt(room.bag.length)];
+    let options = room.bag.filter((x) => fits(x, active.length));
+    if (!options.length) options = GAMES.filter((x) => x !== room.game && fits(x, active.length));
+    game = options[randomInt(options.length)];
   }
+  if (!fits(game, active.length)) return;
   room.bag = room.bag?.filter((x) => x !== game);
   stopGame(room);
   Object.assign(room, { game, phase: 'intro', results: null, startsIn: 5000 });
@@ -140,8 +144,9 @@ const newEvening = (room) => {
 };
 
 const startTour = (room, ids) => {
-  const list = GAMES.map((g) => g.id).filter((id) => Array.isArray(ids) && ids.includes(id));
-  if (!list.length || room.players.filter((p) => p.ws).length < 2) return;
+  const n = room.players.filter((p) => p.ws).length;
+  const list = GAMES.filter((g) => Array.isArray(ids) && ids.includes(g.id) && fits(g, n)).map((g) => g.id);
+  if (!list.length || n < 2) return;
   for (let i = list.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [list[i], list[j]] = [list[j], list[i]];
@@ -149,6 +154,14 @@ const startTour = (room, ids) => {
   newEvening(room);
   room.tour = { list, i: 0 };
   startGame(room, list[0]);
+};
+
+const nextInTour = (room) => {
+  const n = room.players.filter((p) => p.ws).length, { list, i } = room.tour;
+  if (n < 2) return;
+  // Har nokon gått heim, hoppar vi over leikar som no har for få spelarar.
+  while (list[i] && !fits(GAMES.find((g) => g.id === list[i]), n)) list.splice(i, 1);
+  list[i] ? startGame(room, list[i]) : sync(room);
 };
 
 const buy = (room, p, m) => {
@@ -184,7 +197,7 @@ const finishEvening = (room) => {
 
 const play = (room, game) => {
   const players = room.players.filter((p) => p.ws);
-  if (players.length < 2) { room.phase = 'lobby'; return sync(room); }
+  if (!fits(game, players.length)) { room.phase = 'lobby'; return sync(room); }
   let n = 0;
   const views = new Map();
   const g = room.g = {
@@ -349,7 +362,7 @@ wss.on('connection', (ws, req) => {
       sync(room);
     } else if (p.id === room.hostId) {
       if (m.t === 'tour' && room.phase === 'lobby') startTour(room, m.games);
-      if (m.t === 'next' && ['lobby', 'results'].includes(room.phase) && room.tour?.i < room.tour?.list.length) startGame(room, room.tour.list[room.tour.i]);
+      if (m.t === 'next' && ['lobby', 'results'].includes(room.phase) && room.tour?.i < room.tour?.list.length) nextInTour(room);
       if (m.t === 'finish' && room.played && ['lobby', 'results', 'shop'].includes(room.phase)) wrapUp(room);
       if (m.t === 'penalty') { room.penalty = !!m.on; sync(room); }
       if (m.t === 'start' && ['lobby', 'results'].includes(room.phase) && !room.tour) startGame(room, m.game);

@@ -6,6 +6,8 @@ Partyleikar der alle spelar på sin eigen mobil. Éin lagar ein lobby, resten sk
 - **Test:** `PATH="$PWD/.node/bin:$PATH" npm test` spelar alle leikane med fire robotar.
 - `server.js`: lobbyar, poeng, nettbrot. `games.js`: reglane i kvar leik. `public/app.js`: det mobilane viser.
 
+Spørsmål og ord til Mest sannsynleg, Bløffen og Teikn og gjett ligg i `content.js`.
+
 Ny leik: legg eit objekt i `games.js` (og i `GAMES` nedst), ein skjerm i `SCREENS` og eit ikon i `ART` i `public/app.js`.
 
 ## Historikk og nett

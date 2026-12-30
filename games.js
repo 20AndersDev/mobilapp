@@ -1,4 +1,6 @@
-// Alle leikane. Kvar leik er { id, name, bg, rule, start(g) }.
+import { LIKELY, SECRETS, DRAWINGS } from './content.js';
+
+// Alle leikane. Kvar leik er { id, name, bg, rule, start(g) }, og eventuelt min (færrast spelarar, elles 2).
 // `g` kjem frå server.js:
 //   g.players            spelarane i runda
 //   g.view(p, v)         byt skjerm hos éin spelar (v.k vel skjerm i public/app.js)
@@ -468,4 +470,227 @@ const tomato = {
   },
 };
 
-export const GAMES = [react, bomb, word, slap, tomato, ball, mole, taps, clock, stroop];
+const once = (fn) => { let done = false; return () => { if (!done) { done = true; fn(); } }; };
+// Trekkjer i tilfeldig rekkjefølgje, og tek alt éin gong før noko kjem igjen.
+const deck = (list) => { let left = []; return () => { if (!left.length) left = shuffle(list); return left.pop(); }; };
+const nextLikely = deck(LIKELY), nextSecret = deck(SECRETS), nextDrawing = deck(DRAWINGS);
+
+// Hemmeleg røysting på fjes. Sluttar når alle som er på nett har røysta, eller når tida er ute.
+const vote = (g, ms, view, allowed, done) => {
+  const votes = new Map();
+  const end = once(() => {
+    g.input = null;
+    const count = new Map(g.players.map((p) => [p, 0]));
+    votes.forEach((to) => count.set(to, count.get(to) + 1));
+    const most = Math.max(...count.values());
+    done(votes, count, g.players.filter((p) => most && count.get(p) === most), most);
+  });
+  g.players.forEach((p) => g.view(p, { ...view(p), phase: 'vote', ms, voted: 0, need: g.players.length, people: g.players.filter((q) => allowed(p, q)).map(face) }));
+  g.input = (p, m) => {
+    const to = g.players.find((q) => q.id === m.to);
+    if (!to || votes.has(p) || !allowed(p, to)) return;
+    votes.set(p, to);
+    g.patch(p, { mine: to.id });
+    g.players.forEach((q) => g.patch(q, { voted: votes.size }));
+    if (g.players.every((q) => votes.has(q) || !q.ws)) g.after(700, end);
+  };
+  g.after(ms, end);
+};
+const tally = (g, count) => [...count].filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([p, n]) => ({ ...face(p), n }));
+
+const likely = {
+  id: 'likely', name: 'Mest sannsynleg', bg: '#b79bff', min: 3,
+  rule: 'Røyst i skjul på den du trur det gjeld. Du får poeng når du røystar som fleirtalet.',
+  start(g) {
+    const ROUNDS = 6, pts = new Map(g.players.map((p) => [p, 0]));
+    const round = (r) => {
+      if (r > ROUNDS) return g.finish(ranked(g.players.map((p) => ({ p, score: -pts.get(p), label: `Som fleirtalet ${pts.get(p)} av ${ROUNDS} gonger` }))));
+      const base = { k: 'likely', r, of: ROUNDS, q: nextLikely() };
+      vote(g, 20000, () => base, () => true, (votes, count, top, most) => {
+        // Éi røyst er ikkje eit fleirtal.
+        const won = most > 1 ? top : [];
+        votes.forEach((to, p) => { if (won.includes(to)) pts.set(p, pts.get(p) + 1); });
+        g.players.forEach((p) => g.view(p, { ...base, phase: 'reveal', top: won.map(face), tally: tally(g, count), point: won.includes(votes.get(p)), me: won.includes(p) }));
+        g.after(5000, () => round(r + 1));
+      });
+    };
+    round(1);
+  },
+};
+
+const bluff = {
+  id: 'bluff', name: 'Bløffen', bg: '#ffd23f', min: 3,
+  rule: 'Alle får det same ordet, utanom éin. Sei eitt hint høgt når det er din tur. Finn så ut kven som bløffar!',
+  start(g) {
+    const ROUNDS = 2, pts = new Map(g.players.map((p) => [p, 0]));
+    let prev = null;
+    const round = (r) => {
+      if (r > ROUNDS) return g.finish(ranked(g.players.map((p) => ({ p, score: -pts.get(p), label: `${pts.get(p)} poeng` }))));
+      const here = g.players.filter((p) => p !== prev && p.ws);
+      const bluffer = prev = pick(here.length ? here : g.players);
+      const [cat, words] = nextSecret(), secret = pick(words);
+      const base = (p) => ({ k: 'bluff', r, of: ROUNDS, cat, word: p === bluffer ? null : secret });
+      const order = shuffle(g.players);
+      const speak = (i) => {
+        while (order[i] && !order[i].ws) i++;
+        const now = order[i];
+        if (!now) return ballot();
+        const next = once(() => { g.input = null; speak(i + 1); });
+        g.players.forEach((p) => g.view(p, { ...base(p), phase: 'hint', speaker: face(now), mine: p === now, ms: 25000 }));
+        g.input = (p, m) => { if (p === now && m.done) next(); };
+        g.after(25000, next);
+      };
+      const ballot = () => vote(g, 45000, base, (p, q) => p !== q, (votes, count, top) => {
+        const caught = top.length === 1 && top[0] === bluffer;
+        votes.forEach((to, p) => { if (to === bluffer) pts.set(p, pts.get(p) + 2); });
+        if (!caught) pts.set(bluffer, pts.get(bluffer) + 3);
+        g.players.forEach((p) => g.view(p, {
+          ...base(p), phase: 'reveal', word: secret, bluffer: face(bluffer), caught, me: p === bluffer,
+          tally: tally(g, count), plus: p === bluffer ? (caught ? 0 : 3) : votes.get(p) === bluffer ? 2 : 0,
+        }));
+        g.after(7000, () => round(r + 1));
+      });
+      g.input = null;
+      g.players.forEach((p) => g.view(p, { ...base(p), phase: 'card' }));
+      g.after(7000, () => speak(0));
+    };
+    round(1);
+  },
+};
+
+const tug = {
+  id: 'tug', name: 'Dragkamp', bg: '#ff7d6e',
+  rule: 'To lag dreg i kvar sin ende av tauet. Trykk så fort du kan! Først til to rundar.',
+  start(g) {
+    const WIN = 16, DUR = 20000; // WIN: kor mange trykk per person laget må leie med
+    const order = shuffle(g.players), teams = [0, 1].map((s) => order.filter((_, i) => i % 2 === s));
+    const side = (p) => teams[0].includes(p) ? 0 : 1;
+    const wins = [0, 0], total = new Map(g.players.map((p) => [p, 0]));
+    const show = (x) => g.players.forEach((p) => g.view(p, { k: 'tug', side: side(p), teams: teams.map((t) => t.map(face)), wins: [...wins], ...x }));
+    const round = () => {
+      g.input = null;
+      show({ phase: 'ready' });
+      g.after(3000, () => {
+        const t0 = Date.now(), seen = new Map(), fresh = new Map();
+        let pos = 0;
+        show({ phase: 'pull', pos: 0, ms: DUR });
+        g.input = (p, m) => {
+          const before = seen.get(p) || 0, max = Math.ceil((Date.now() - t0) / 1000 * 30) + 5;
+          const c = Math.min(Math.floor(Number(m.c)) || 0, max);
+          if (c <= before) return;
+          seen.set(p, c);
+          fresh.set(p, (fresh.get(p) || 0) + c - before);
+          total.set(p, total.get(p) + c - before);
+        };
+        const tick = () => {
+          // Snitt per person, så ulike lag og nettbrot ikkje avgjer.
+          const [a, b] = teams.map((t) => t.reduce((n, p) => n + (fresh.get(p) || 0), 0) / Math.max(1, t.filter((p) => p.ws).length));
+          fresh.clear();
+          pos += b - a;
+          const over = Math.abs(pos) >= WIN || Date.now() - t0 >= DUR + 300;
+          if (!over) {
+            g.players.forEach((p) => g.patch(p, { pos: pos / WIN }));
+            return g.after(150, tick);
+          }
+          const w = pos ? Number(pos > 0) : pick([0, 1]);
+          g.input = null;
+          wins[w]++;
+          show({ phase: 'won', won: w, pos: w ? 1 : -1 });
+          g.after(2600, () => wins[w] < 2 ? round() : g.finish(ranked(g.players.map((p) => ({
+            p, score: Number(side(p) !== w), label: `${side(p) === w ? 'Vann' : 'Tapte'} ${wins[side(p)]}-${wins[1 - side(p)]}, ${total.get(p)} trykk`,
+          })))));
+        };
+        g.after(150, tick);
+      });
+    };
+    round();
+  },
+};
+
+const letters = (x) => String(x ?? '').toUpperCase().replace(/[^A-ZÆØÅ]/g, '').slice(0, 20);
+// Éin bokstav feil, for mykje eller for lite.
+const almost = (a, b) => {
+  if (b.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+};
+
+const draw = {
+  id: 'draw', name: 'Teikn og gjett', bg: '#7fd4ff',
+  rule: 'Éin teiknar, resten skriv kva det er. Jo fortare de gjettar, jo meir poeng får både den som gjettar og den som teiknar.',
+  start(g) {
+    const DUR = 50000, INK = 6, MAX = 12000, pts = new Map(g.players.map((p) => [p, 0]));
+    const order = shuffle(g.players).slice(0, 6);
+    const turn = (i) => {
+      while (order[i] && !order[i].ws) i++;
+      if (!order[i]) return g.finish(ranked(g.players.map((p) => ({ p, score: -pts.get(p), label: `${pts.get(p)} poeng` }))));
+      const drawer = order[i], t0 = Date.now(), lines = [], got = new Map(), last = new Map();
+      let answers = nextDrawing().split('|'), swapped = false, over = false, size = 0, gone = 0, first = false;
+      const mask = () => [...answers[0]].map((c, n) => first && !n ? c : '_').join(' ');
+      // `lines` er same lista i alle skjermane, så ein som mistar nettet får heile teikninga att.
+      const show = () => g.players.forEach((p) => g.view(p, {
+        k: 'draw', i, of: order.length, ms: DUR - (Date.now() - t0), lines, drawer: face(drawer),
+        ...(p === drawer ? { phase: 'draw', word: answers[0], swap: !swapped } : { phase: 'guess', mask: mask() }),
+      }));
+      const others = (data) => g.players.forEach((p) => { if (p !== drawer) g.patch(p, data); });
+      const end = () => {
+        if (over) return;
+        over = true;
+        g.input = null;
+        got.forEach((n, p) => pts.set(p, pts.get(p) + n));
+        const own = Math.round(0.75 * [...got.values()].reduce((a, b) => a + b, 0) / (g.players.length - 1));
+        pts.set(drawer, pts.get(drawer) + own);
+        const right = [...got].map(([p, n]) => ({ ...face(p), n }));
+        g.players.forEach((p) => g.view(p, { k: 'draw', phase: 'reveal', word: answers[0], drawer: face(drawer), lines, right, plus: p === drawer ? own : got.get(p) || 0 }));
+        g.after(4000, () => turn(i + 1));
+      };
+      const paint = (m) => {
+        if (m.swap && !swapped && !lines.length) {
+          swapped = true;
+          answers = nextDrawing().split('|');
+          return show();
+        }
+        if (m.clear) { lines.length = 0; size = 0; return others({ clear: 1 }); }
+        if (m.undo) { size -= lines.pop()?.p.length || 0; return others({ undo: 1 }); }
+        const p = m.p;
+        if (!Array.isArray(p) || !p.length || p.length % 2 || p.length > 400 || size + p.length > MAX || !p.every(Number.isFinite)) return;
+        if (m.go) {
+          if (!Number.isInteger(m.c) || m.c < 0 || m.c >= INK) return;
+          lines.push({ c: m.c, p: [] });
+        } else if (!lines.length) return;
+        const line = lines.at(-1), dots = p.map((x) => Math.round(Math.min(1000, Math.max(0, x))));
+        line.p.push(...dots);
+        size += dots.length;
+        others({ ink: { go: !!m.go, c: line.c, p: dots } });
+      };
+      g.input = (p, m) => {
+        if (p === drawer) return paint(m);
+        const w = letters(m.guess), now = Date.now();
+        if (!w || got.has(p) || now - (last.get(p) || 0) < 300) return;
+        last.set(p, now);
+        const right = answers.includes(w);
+        if (right) {
+          got.set(p, 100 + Math.round(100 * Math.max(0, 1 - (now - t0) / DUR)));
+          g.patch(p, { right: got.get(p), word: answers[0] });
+        } else if (answers.some((a) => almost(w, a))) g.patch(p, { near: w });
+        // Rett ord blir ikkje vist til dei som framleis gjettar.
+        g.players.forEach((q) => g.patch(q, { feed: { who: face(p), text: right ? null : w } }));
+      };
+      const watch = () => {
+        if (over) return;
+        gone = drawer.ws ? 0 : gone + 1;
+        if (gone > 16 || g.players.every((p) => p === drawer || got.has(p) || !p.ws)) return end();
+        g.after(500, watch);
+      };
+      show();
+      g.after(500, watch);
+      g.after(DUR / 2, () => { first = true; if (!over) others({ mask: mask() }); });
+      g.after(DUR, end);
+    };
+    turn(0);
+  },
+};
+
+export const GAMES = [likely, bluff, draw, tug, react, bomb, word, slap, tomato, ball, mole, taps, clock, stroop];
