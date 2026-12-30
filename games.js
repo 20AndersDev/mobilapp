@@ -434,4 +434,85 @@ const word = {
   },
 };
 
-export const GAMES = [react, bomb, word, ball, chain, mole, taps, clock, stroop];
+const slap = {
+  id: 'slap', name: 'Fjesdask', bg: '#ffb35c',
+  rule: 'Fjes sprett opp på skjermen. Slå rett person så fort du kan. Slår du feil, mistar du poeng.',
+  start(g) {
+    const TURNS = 14, CELLS = 9;
+    const pts = new Map(g.players.map((p) => [p, 0])), hits = new Map(g.players.map((p) => [p, 0]));
+    let prev = null;
+    const turn = (i) => {
+      if (i === TURNS) {
+        g.input = null;
+        return g.finish(ranked(g.players.map((p) => ({ p, score: -pts.get(p), label: `${pts.get(p)} poeng, ${hits.get(p)} av ${TURNS}` }))));
+      }
+      const target = pick(g.players.filter((p) => p !== prev));
+      prev = target;
+      const others = g.players.filter((p) => p !== target);
+      const dur = 2100 - i * 65, at = Date.now(), boards = new Map(), done = new Set();
+      g.players.forEach((p) => {
+        const board = shuffle([target, ...Array.from({ length: 4 + Math.floor(i / 5) }, () => pick(others)), ...Array(CELLS)].slice(0, CELLS));
+        boards.set(p, board);
+        g.view(p, { k: 'slap', i, of: TURNS, dur, pts: pts.get(p), target: face(target), cells: board.map((q) => q ? face(q) : null) });
+      });
+      g.input = (p, m) => {
+        const hit = boards.get(p)[m.c];
+        if (!hit || done.has(p)) return;
+        done.add(p);
+        const right = hit === target;
+        if (right) hits.set(p, hits.get(p) + 1);
+        pts.set(p, pts.get(p) + (right ? 100 + Math.round(50 * Math.max(0, 1 - fair(m.ms, at) / dur)) : -50));
+        g.patch(p, { result: right ? 'hit' : 'wrong', pts: pts.get(p) });
+        if (hit !== p) g.patch(hit, { slapper: face(p) });
+      };
+      g.after(dur, () => turn(i + 1));
+    };
+    turn(0);
+  },
+};
+
+const tomato = {
+  id: 'tomato', name: 'Tomatkrig', bg: '#9bdc6a',
+  rule: 'Trykk på eit fjes for å kaste tomat. Kjem det ein mot deg, trykk på han før han landar. Fem liv.',
+  start(g) {
+    const LIVES = 5, FLY = 1300, LOAD = 800, MAX_IN = 3, LIMIT = 60000;
+    const lives = new Map(g.players.map((p) => [p, LIVES])), ready = new Map(), air = new Map(), out = [];
+    let id = 0, over = false;
+    const count = () => Object.fromEntries([...lives].map(([p, n]) => [p.id, n]));
+    const alive = () => g.players.filter((p) => lives.get(p) > 0);
+    const end = () => {
+      if (over) return;
+      over = true;
+      g.input = null;
+      g.after(1500, () => g.finish(ranked(g.players.map((p) => lives.get(p) > 0
+        ? { p, score: -lives.get(p), label: `${lives.get(p)} liv igjen` }
+        : { p, score: out.length - out.indexOf(p), label: `Røyk ut som nr. ${out.indexOf(p) + 1}` }))));
+    };
+    g.players.forEach((p) => g.view(p, { k: 'tomato', me: p.id, everyone: g.players.map(face), lives: count(), max: LIVES, load: LOAD, fly: FLY }));
+    g.input = (p, m) => {
+      if (!lives.get(p)) return;
+      if (m.block != null) {
+        if (air.get(m.block) === p) air.delete(m.block);
+        return;
+      }
+      const to = g.players.find((q) => q.id === m.to);
+      if (!to || to === p || !lives.get(to) || Date.now() < (ready.get(p) || 0)) return;
+      ready.set(p, Date.now() + LOAD - 100);
+      if ([...air.values()].filter((q) => q === to).length >= MAX_IN) return;
+      const t = ++id;
+      air.set(t, to);
+      g.patch(to, { incoming: { id: t, from: face(p), x: rand(18, 82), y: rand(25, 75) } });
+      // Litt ekstra tid, så ein blokk frå ein mobil med tregt nett rekk fram.
+      g.after(FLY + 200, () => {
+        if (over || !air.delete(t) || !lives.get(to)) return;
+        lives.set(to, lives.get(to) - 1);
+        if (!lives.get(to)) out.push(to);
+        g.players.forEach((q) => g.patch(q, { lives: count(), splat: { id: to.id, from: face(p) } }));
+        if (alive().length <= 1) end();
+      });
+    };
+    g.after(LIMIT, end);
+  },
+};
+
+export const GAMES = [react, bomb, word, slap, tomato, ball, chain, mole, taps, clock, stroop];

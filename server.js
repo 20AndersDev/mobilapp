@@ -19,6 +19,26 @@ const ITEMS = [
   { id: 'song', name: 'Syng ein song', one: 'song', many: 'songar', cost: 3 },
   { id: 'shot', name: 'Shot', one: 'shot', many: 'shots', cost: 5, max: 1 }, // max: per mottakar i kvar pause
 ];
+// Profilbilete ligg berre i minnet, og blir sletta saman med lobbyen.
+const faces = new Map(); // tilfeldig id -> JPEG
+const MAX_FACE = 40000;
+const setFace = (p, data) => {
+  if (p.pic) faces.delete(p.pic.split('/').pop());
+  p.pic = null;
+  const b64 = typeof data === 'string' && data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/)?.[1];
+  if (!b64) return;
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 100 || buf.length > MAX_FACE || buf.readUIntBE(0, 3) !== 0xffd8ff) return;
+  const id = randomUUID();
+  faces.set(id, buf);
+  p.pic = `/face/${id}`;
+};
+const dropRoom = (room) => {
+  stopGame(room);
+  [...room.players, ...room.gone].forEach((p) => setFace(p, null));
+  rooms.delete(room.code);
+};
+
 const EMPTY_ROOM_MS = 30 * 60 * 1000;
 const rooms = new Map();
 
@@ -46,6 +66,12 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/health') return send(200, 'text/plain', 'ok');
     if (url.pathname === '/api/history') return send(200, 'application/json', JSON.stringify({ catalog: CATALOG, items: ITEMS, ...await summary() }));
+    if (url.pathname.startsWith('/face/')) {
+      const pic = faces.get(url.pathname.slice(6));
+      if (!pic) return send(404, 'text/plain', 'Finst ikkje');
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      return res.end(pic);
+    }
     if (url.pathname === '/qr') {
       const text = String(url.searchParams.get('u') || '').slice(0, 200);
       return send(200, 'image/svg+xml', await QRCode.toString(text, { type: 'svg', margin: 0, color: { dark: '#1b1436', light: '#0000' } }));
@@ -79,7 +105,7 @@ const newCode = () => {
 
 const sync = (room) => {
   const { code, phase, hostId, game, results, startsIn } = room;
-  const players = room.players.map(({ id, name, color, score, bank, dry, ws }) => ({ id, name, color, score, bank, dry, on: !!ws }));
+  const players = room.players.map(({ id, name, color, pic, score, bank, dry, ws }) => ({ id, name, color, pic, score, bank, dry, on: !!ws }));
   const tour = room.tour && { i: room.tour.i, of: room.tour.list.length, next: room.tour.list[room.tour.i] };
   room.players.forEach((p) => send(p, {
     t: 'room', me: p.id, code, phase, hostId, players, results, startsIn, tour,
@@ -142,8 +168,8 @@ const buy = (room, p, m) => {
 const value = (bag) => ITEMS.reduce((n, x) => n + (bag[x.id] || 0) * x.cost, 0);
 const finishEvening = (room) => {
   const everyone = [...room.players, ...room.gone].sort((a, b) => b.score - a.score || b.wins - a.wins);
-  room.summary = everyone.map(({ id, name, color, score, wins, got, gave }) => ({
-    id, name, color, score, wins, got, gave, gotValue: value(got), gaveValue: value(gave),
+  room.summary = everyone.map(({ id, name, color, pic, score, wins, got, gave }) => ({
+    id, name, color, pic, score, wins, got, gave, gotValue: value(got), gaveValue: value(gave),
     rank: 1 + everyone.filter((q) => q.score > score).length,
   }));
   room.phase = 'summary';
@@ -216,11 +242,12 @@ const removePlayer = (room, p) => {
   clearTimeout(p.goneTimer);
   // Poeng og straff blir hugsa, både til oppsummeringa og om dei kjem att.
   if (room.played) room.gone.push(p);
+  else setFace(p, null);
   if (!room.players.length) {
-    if (!room.gone.length) { stopGame(room); rooms.delete(room.code); return; }
+    if (!room.gone.length) return dropRoom(room);
     clearTimeout(room.emptyTimer);
     room.emptyTimer = setTimeout(() => {
-      if (!room.players.length) { stopGame(room); rooms.delete(room.code); }
+      if (!room.players.length) dropRoom(room);
     }, EMPTY_ROOM_MS);
     room.emptyTimer.unref();
     return;
@@ -281,7 +308,7 @@ const join = (ws, m, base) => {
   return { room, p };
 };
 
-const wss = new WebSocketServer({ server, maxPayload: 2048 });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 wss.on('error', () => {});
 wss.on('connection', (ws, req) => {
   const base = publicBase(req);
@@ -310,6 +337,9 @@ wss.on('connection', (ws, req) => {
       removePlayer(room, p);
     } else if (m.t === 'buy') {
       buy(room, p, m);
+    } else if (m.t === 'face') {
+      setFace(p, m.data);
+      sync(room);
     } else if (m.t === 'dry') {
       p.dry = !!m.on;
       sync(room);

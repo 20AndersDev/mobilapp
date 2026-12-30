@@ -31,6 +31,17 @@ const bot = (skill, key) => {
       const ok = (v.prompt.start || 'X') + Array.from({ length: 6 }, () => 'ABDEFGHIKLMNO'[Math.floor(Math.random() * 13)]).join('') + (v.prompt.has || '');
       send(900, { word: ok.toLowerCase() });
     }
+    if (v.k === 'slap') {
+      const right = v.cells.findIndex((c) => c?.id === v.target.id), wrong = v.cells.findIndex((c) => c && c.id !== v.target.id);
+      send(150 + skill * 150, { c: skill === 3 ? wrong : right, ms: 150 + skill * 150 });
+    }
+    if (v.k === 'tomato') {
+      const id = setInterval(() => {
+        if (b.v !== v || b.room.phase !== 'play') return clearInterval(id);
+        const foe = v.everyone.find((p) => p.id !== v.me && v.lives[p.id]);
+        if (foe) b.ws.send(JSON.stringify({ t: 'in', n: v.n, to: foe.id }));
+      }, 900);
+    }
     if (v.k === 'ball' && v.phase === 'in') { const e = Math.random() < 0.75 ? 0 : 400; send(v.travel + e, { ms: v.travel + e }); }
     if (v.k === 'mole' && v.phase === 'up' && (v.kind === 'mole' || skill === 3)) send(200 + skill * 100, { ms: 200 + skill * 100 });
     if (v.k === 'taps') send(7000, { c: 40 + skill * 10 });
@@ -79,9 +90,9 @@ const playOne = async (game) => {
   assert.equal(r.length, 4);
   assert.equal(r[0].rank, 1);
   assert.ok(r.every((x) => x.label && !/NaN|undefined/.test(x.label)));
-  if (['react', 'clock', 'stroop'].includes(game.id)) assert.equal(r[0].name, 'Kari');
+  if (['react', 'clock', 'stroop', 'slap'].includes(game.id)) assert.equal(r[0].name, 'Kari');
   if (game.id === 'taps') assert.equal(r[0].name, 'Ola 3');
-  if (game.id === 'mole') assert.equal(r[3].name, 'Ola 3');
+  if (['mole', 'slap'].includes(game.id)) assert.equal(r[3].name, 'Ola 3');
   console.log(`✓ ${game.name}: ${r.map((x) => `${x.rank}. ${x.name} (${x.label})`).join(', ')}`);
   bots.forEach((b) => b.ws.close());
 };
@@ -211,8 +222,54 @@ const evening = async () => {
   console.log('✓ Turnering, straff, oppsummering og ny kveld');
 };
 
+const selfies = async () => {
+  const a = bot(0, 'pic'), b = bot(1, 'pic');
+  await a.open({ t: 'create', name: 'A' });
+  await b.open({ t: 'join', code: a.room.code, name: 'B' });
+  const face = (data) => a.ws.send(JSON.stringify({ t: 'face', data }));
+  const pic = () => b.room.players.find((p) => p.name === 'A').pic;
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(9000, 7)]);
+  const as = (type, buf) => `data:${type};base64,${buf.toString('base64')}`;
+  for (const bad of [as('image/svg+xml', Buffer.from('<svg/>')), as('image/jpeg', Buffer.from('<script>')), as('image/jpeg', Buffer.from([1])), as('image/jpeg', Buffer.concat([jpg, Buffer.alloc(34000)])), 'http://x/y.jpg', 7]) face(bad);
+  await sleep(200);
+  assert.ok(!pic(), 'ugyldige bilete blir avviste');
+  face(as('image/jpeg', jpg));
+  await until(pic, 1000, 'biletet hos dei andre');
+  const url = `http://localhost:${PORT}${pic()}`, res = await fetch(url);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpg);
+  [a, b].forEach((x) => x.ws.send(JSON.stringify({ t: 'leave' })));
+  await sleep(200);
+  assert.equal((await fetch(url)).status, 404, 'biletet er sletta med lobbyen');
+  [a, b].forEach((x) => x.ws.close());
+  console.log('✓ Selfie: delt, kontrollert og sletta med lobbyen');
+};
+
+const blocking = async () => {
+  const bots = [0, 1].map((i) => bot(i, 'blk'));
+  bots.forEach((b) => { b.manual = true; });
+  await bots[0].open({ t: 'create', name: 'A' });
+  await bots[1].open({ t: 'join', code: bots[0].room.code, name: 'B' });
+  bots[0].ws.send(JSON.stringify({ t: 'start', game: 'tomato' }));
+  await until(() => bots.every((b) => b.v), 8000, 'tomatkrig i gang');
+  const [a, b] = bots, say = (x, m) => x.ws.send(JSON.stringify({ t: 'in', n: x.v.n, ...m }));
+  say(a, { to: b.room.me });
+  await until(() => b.v.incoming, 1000, 'tomaten på veg');
+  say(a, { block: b.v.incoming.id }); // berre den som blir kasta på, kan stoppe han
+  say(b, { block: b.v.incoming.id });
+  await sleep(1800);
+  assert.equal(a.v.lives[b.room.me], 5, 'blokkert');
+  say(a, { to: b.room.me });
+  say(a, { to: b.room.me }); // må lade først
+  await until(() => a.v.splat, 2500, 'treff');
+  await sleep(300);
+  assert.equal(b.v.lives[b.room.me], 4);
+  bots.forEach((x) => x.ws.close());
+  console.log('✓ Tomatkrig: kast, blokk og lading');
+};
+
 let bad = 0;
-await Promise.all([...GAMES.map((g) => playOne(g)), reconnect(), wordRules(), skipsGone(), evening()].map((p) => p.catch((e) => { bad++; console.error('✗', e.message); })));
+await Promise.all([...GAMES.map((g) => playOne(g)), reconnect(), wordRules(), skipsGone(), evening(), selfies(), blocking()].map((p) => p.catch((e) => { bad++; console.error('✗', e.message); })));
 try {
   const s = await (await fetch(`http://localhost:${PORT}/api/history`)).json();
   assert.equal(s.total, GAMES.length + 2);

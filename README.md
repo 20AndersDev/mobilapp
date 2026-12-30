@@ -12,3 +12,5 @@ Ny leik: legg eit objekt i `games.js` (og i `GAMES` nedst), ein skjerm i `SCREEN
 
 `history.js` lagrar ferdige spel. Lokalt går dei i `history.jsonl`. På nett går dei i Supabase når `SUPABASE_URL` og `SUPABASE_SECRET_KEY` er sette. Tabellen ligg i `supabase/games.sql`.
 `render.yaml` er oppsettet for Render. Hemmelege nøklar skal berre inn i Render, aldri i koden.
+
+Profilbilete blir gjorde små på mobilen, ligg berre i minnet på serveren, og blir sletta saman med lobbyen.

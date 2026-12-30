@@ -72,9 +72,12 @@ const views = [
   { k: 'ball', phase: 'in', travel: 1000, lives: 1 }, { k: 'ball', phase: 'idle', to: b, lives: 0, threw: true }, { k: 'ball', phase: 'miss', me: true, who: a, why: 'for sein', lives: 1 }, { k: 'ball', phase: 'miss', who: b, why: 'for sein', dead: true, lives: 1 },
   { k: 'chain', phase: 'show', len: 3 }, { k: 'chain', phase: 'repeat', len: 3, done: 1 }, { k: 'chain', phase: 'ok', len: 3 }, ...['slow', 'wrong'].map((why) => ({ k: 'chain', phase: 'fail', who: b, expected: c, why })),
   ...['mole', 'pig'].map((kind) => ({ k: 'mole', phase: 'up', kind, pts: 0, x: 1, y: 1, dur: 1 })), ...[undefined, 'hit', 'ouch', 'missed', 'dodged'].map((last) => ({ k: 'mole', phase: 'empty', pts: 0, last })),
+  ...['p0', 'p1'].map((id) => ({ k: 'slap', i: 0, of: 14, dur: 1, pts: 0, target: players.find((p) => p.id === id), cells: [a, b, null, c] })), ...[5, 0].map((x) => ({ k: 'tomato', me: 'p0', everyone: players, lives: { p0: x, p1: 5, p2: 0 }, max: 5, load: 1, fly: 1 })),
   { k: 'taps', dur: 8000 }, { k: 'clock', phase: 'run', target: 6000, hide: 2000 }, { k: 'clock', phase: 'stopped' }, { k: 'stroop', phase: 'q', i: 1, of: 10, word: 'raud', ink: 'blå', options: ['raud'] }, { k: 'stroop', phase: 'done' },
 ];
 room({ phase: 'play', game: 'bomb', playing: false }); ok('ventar på neste leik');
 assert.deepEqual([...new Set(views.map((v) => v.k))].sort(), games.map((g) => g.id).sort());
-for (const v of views) { T.handle({ t: 'view', v: { ...v, n: 1 }, age: 0 }); ok(`${v.k} ${v.phase}`); }
+const patches = { slap: [{ result: 'hit', pts: 5 }, { result: 'wrong', pts: 5 }, { slapper: b }], tomato: [{ incoming: { id: 1, from: b, x: 5, y: 5 } }, { lives: { p0: 4, p1: 5, p2: 0 }, splat: { id: 'p0', from: b } }, { lives: { p0: 0, p1: 4, p2: 0 }, splat: { id: 'p1', from: a } }] };
+for (const v of views) {
+  for (const data of patches[v.k] || []) { T.handle({ t: 'view', v: { ...v, n: 1 }, age: 0 }); T.handle({ t: 'patch', n: 1, data }); ok(`${v.k} ${Object.keys(data)}`); } T.handle({ t: 'view', v: { ...v, n: 1 }, age: 0 }); ok(`${v.k} ${v.phase}`); }
 console.log(`✓ ${n} skjermar blir teikna utan feil`);

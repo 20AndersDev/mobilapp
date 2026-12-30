@@ -34,6 +34,9 @@ const ART = {
   chain: `<path d="M50 6a31 31 0 0 0-18 56c4 3 5 7 5 11h26c0-4 1-8 5-11A31 31 0 0 0 50 6z" fill="#fff3a6" stroke="${INK}" stroke-width="6"/><path d="M40 82h20M43 92h14" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M42 72V50l8 7 8-7v22" fill="none" stroke="${INK}" stroke-width="4"/>`,
   mole: `<ellipse cx="50" cy="90" rx="46" ry="9" fill="#5b3a22"/><path d="M16 88V50a34 38 0 0 1 68 0v38z" fill="#7b5a48"/><path d="M84 88V50A34 38 0 0 0 58 13c12 24 10 52-2 75z" fill="#664838"/><circle cx="36" cy="42" r="5" fill="${INK}"/><circle cx="64" cy="42" r="5" fill="${INK}"/><ellipse cx="50" cy="60" rx="20" ry="14" fill="#e8c3a8"/><ellipse cx="50" cy="52" rx="9" ry="7" fill="#ff7f8f"/><path d="M45 67h10v8H45z" fill="#fff"/><path d="M8 84c0-10 18-12 20 0zM72 84c2-12 20-10 20 0z" fill="#e8c3a8"/>`,
   pig: `<path d="m6 84 6-14-8-6 14-6-4-14 15 2 2-16 14 8 9-15 9 14 14-8 2 16 13 0-4 14 10 8-10 5 4 12z" fill="${INK}"/><path d="M24 88c0-30 14-42 28-42s27 14 27 42z" fill="#e8c3a8"/><circle cx="41" cy="64" r="4.5" fill="${INK}"/><circle cx="62" cy="64" r="4.5" fill="${INK}"/><path d="m35 56 10 4M68 56l-10 4" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><ellipse cx="51" cy="74" rx="7" ry="5" fill="${INK}"/>`,
+  slap: `<circle cx="42" cy="56" r="34" fill="#ffd9b8" stroke="${INK}" stroke-width="6"/><path d="m26 46 10 5-10 5M46 48h10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M30 74c6-7 16-7 22 0" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M66 40c-3-10 2-14 7-8l1-20c1-6 8-5 8 0v14l3-12c2-5 8-3 7 2l-2 24c0 12-18 14-24 0z" fill="#fff" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>`,
+  tomato: `<circle cx="50" cy="57" r="37" fill="#ff4a3d"/><path d="M50 94a37 37 0 0 0 33-54c1 26-20 44-52 49a37 37 0 0 0 19 5z" fill="#d42f2a"/><path d="M50 26 30 18l8 12-14 6 18 1 8 12 8-12 18-1-14-6 8-12z" fill="#2f9e4f"/><path d="M50 26V10" stroke="#2f9e4f" stroke-width="7" stroke-linecap="round"/><ellipse cx="30" cy="52" rx="5" ry="9" transform="rotate(25 30 52)" fill="#fff" opacity=".7"/>`,
+  splat: `<path d="M50 12c8 0 8 14 16 14s14-10 20-4-4 14-2 22 14 6 12 14-14 4-18 12 6 14-1 19-12-7-20-6-9 14-16 12-4-14-12-17-16 5-18-3 11-9 11-17-13-11-8-18 14 2 20-3 8-25 16-25z" fill="#ff4a3d"/><circle cx="42" cy="46" r="5" fill="#ffc9a8"/><circle cx="60" cy="56" r="5" fill="#ffc9a8"/><circle cx="48" cy="66" r="4" fill="#ffc9a8"/>`,
   taps: `<g fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"><path d="M44 6v8M20 16l6 6M68 16l-6 6"/></g><path d="M36 60V32a8 8 0 0 1 16 0v20l24 6c8 2 10 8 9 14l-4 24H44L24 70c-6-8 4-16 12-10z" fill="#fff" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>`,
   clock: `<path d="M42 4h16v12H42z" fill="${INK}"/><circle cx="50" cy="56" r="37" fill="#fff" stroke="${INK}" stroke-width="7"/><path d="M50 56V32" stroke="#ff5a4e" stroke-width="7" stroke-linecap="round"/><circle cx="50" cy="56" r="6" fill="${INK}"/>`,
   kveld: `<path d="M28 10h44v26c0 16-9 26-22 26S28 52 28 36z" fill="#ffcf24" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><path d="M28 18H12c0 16 6 24 18 26M72 18h16c0 16-6 24-18 26M50 62v18M30 90h40" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>`,
@@ -118,6 +121,8 @@ const handle = (m) => {
   if (m.t === 'room') {
     const was = room;
     room = m;
+    // Har mobilen eit bilete serveren manglar, send det éin gong per innlogging.
+    if (store.get('selfie') && !self().pic && sentTo !== seat?.token) { sentTo = seat?.token; sendFace(); }
     if (m.phase !== 'play') view = null;
     // Under spelet styrer `view` skjermen; ikkje teikn på nytt fordi nokon mistar nettet.
     if (was?.phase === 'play' && m.phase === 'play' && view) return;
@@ -149,8 +154,13 @@ const paint = (bg, playing, node) => {
   $app.replaceChildren(node);
 };
 const stage = (...kids) => h('div', { class: 'stage' }, ...kids);
-const who = (p) => h('span', { class: 'who', vars: { '--c': p.color } }, p.name);
-const tag = (p, ...x) => h('span', { class: `tag${p.on === false ? ' off' : ''}`, vars: { '--c': p.color } }, p.name, ...x);
+// Profilbilete, eller første bokstav om nokon ikkje har teke eitt.
+const avatar = (p, cls = '') => {
+  const pic = room?.players.find((q) => q.id === p.id)?.pic || p.pic;
+  return h('span', { class: `avatar ${cls}`, vars: { '--c': p.color } }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : [...p.name][0].toUpperCase());
+};
+const who = (p) => h('span', { class: 'who', vars: { '--c': p.color } }, avatar(p), p.name);
+const tag = (p, ...x) => h('span', { class: `tag${p.on === false ? ' off' : ''}`, vars: { '--c': p.color } }, avatar(p), p.name, ...x);
 const onTap = (node, fn) => { node.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(e); }); return node; };
 const gameOf = (id) => info.games.find((g) => g.id === id);
 const isHost = () => room.me === room.hostId;
@@ -168,6 +178,44 @@ const render = () => {
   if (room.phase === 'summary') return summaryScreen();
   if (view) return SCREENS[view.k](view);
   paint('#ffcf24', true, stage(h('div', { class: 'big' }, `Dei spelar ${gameOf(room.game).name}`), h('p', { class: 'rule' }, 'Du er med frå neste leik.')));
+};
+
+/* ---------- Selfie ---------- */
+// Biletet blir skore til og gjort lite på mobilen før det blir sendt. Då følgjer
+// heller ikkje stad eller tid frå kameraet med.
+const camera = h('input', { type: 'file', accept: 'image/*', capture: 'user', hidden: true, 'aria-label': 'Ta bilete' });
+document.body.append(camera);
+let sentTo = null, picError = '';
+const sendFace = () => tell({ t: 'face', data: store.get('selfie') });
+const shrink = async (file) => {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight), c = h('canvas', { width: 192, height: 192 });
+    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) * 0.4, side, side, 0, 0, 192, 192);
+    return c.toDataURL('image/jpeg', 0.8);
+  } finally { URL.revokeObjectURL(url); }
+};
+camera.addEventListener('change', async () => {
+  const file = camera.files[0];
+  camera.value = '';
+  if (!file) return;
+  picError = '';
+  try {
+    store.set('selfie', await shrink(file), localStorage);
+    if (room) sendFace();
+  } catch { picError = 'Klarte ikkje å bruke det biletet. Prøv eit nytt.'; }
+  if (!view) render();
+});
+const selfie = () => {
+  const pic = store.get('selfie'), me = room ? self() : { name: store.get('name') || '?', color: '#fff' };
+  return h('div', { class: 'selfie' },
+    avatar({ ...me, id: null, pic }, 'mid'),
+    h('div', {},
+      h('button', { type: 'button', class: 'quiet', onclick: () => camera.click() }, pic ? 'Ta nytt bilete' : 'Ta bilete av deg'),
+      pic && h('button', { type: 'button', class: 'quiet', onclick: () => { try { localStorage.removeItem('selfie'); } catch {} if (room) sendFace(); render(); } }, 'Fjern'),
+      picError && h('p', { role: 'alert' }, picError)));
 };
 
 const home = () => {
@@ -188,6 +236,7 @@ const home = () => {
   paint('#ffcf24', false, h('div', { class: 'home' },
     h('h1', {}, 'Mobilfest'),
     art,
+    selfie(),
     h('form', { onsubmit: (e) => { e.preventDefault(); go(code.value.trim() ? 'join' : 'create'); } },
       name,
       h('div', { class: 'codeRow' }, code, h('button', { type: 'submit', onclick: (e) => { e.preventDefault(); go('join'); } }, 'Bli med')),
@@ -244,6 +293,7 @@ const lobby = () => {
       h('div', {}, h('div', { class: 'code' }, room.code), h('p', {}, 'Skann koden, eller gå til'), h('p', { class: 'url' }, new URL(info.url).host))),
     h('div', { class: 'stack' }, h('h2', {}, `${players.length} er med`),
       h('div', { class: 'people' }, players.map((p) => tag(p, p.score ? h('b', {}, String(p.score)) : null)))),
+    selfie(),
     isHost()
       ? room.tour ? h('div', { class: 'stack' }, tourNext(), finishButton('Avslutt turneringa'))
         : h('div', { class: 'stack' }, h('div', { class: 'tabs' }, tab('tour', 'Turnering'), tab('one', 'Éin leik')), mode === 'tour' ? tourPicker() : singlePicker())
@@ -337,7 +387,7 @@ const shop = () => {
     h('h2', {}, me.bank ? `Gi nokon straff. Du har ${me.bank} poeng` : 'Du har ingen poeng å bruke'),
     me.bank > 0 && h('div', { class: 'people' }, others.map((p) => h('button', {
       class: 'tag', vars: { '--c': p.color }, 'aria-pressed': String(p.id === aim), onclick: () => { aim = p.id === aim ? null : p.id; render(); },
-    }, p.name))),
+    }, avatar(p), p.name))),
     me.bank > 0 && target && h('div', { class: 'items' }, info.items.map((x) => {
       const full = x.max && room.hits.filter((y) => y.to === aim && y.item === x.id).length >= x.max;
       return h('button', { disabled: me.bank < x.cost || full, onclick: () => tell({ t: 'buy', to: aim, item: x.id }) },
@@ -361,6 +411,7 @@ const results = () => {
   const total = [...room.players].sort((a, b) => b.score - a.score);
   const last = room.tour && !room.tour.next;
   paint(g.bg, false, h('div', { class: 'results' },
+    avatar(room.results[0], 'huge-face'),
     h('h1', { css: { fontSize: 'clamp(36px, 11vw, 56px)' } }, mine?.rank === 1 ? 'Du vann!' : `${room.results[0].name} vann!`),
     h('ol', { class: 'rows' }, room.results.map((r) => h('li', { vars: { '--c': r.id === room.me ? '#fff' : r.color } },
       h('span', { class: 'n' }, String(r.rank)),
@@ -387,12 +438,13 @@ const summaryScreen = () => {
   const got = top('gotValue'), gave = top('gaveValue');
   const names = (l, k) => l.filter((p) => p[k] === l[0][k]).map((p) => p.name).join(' og ');
   paint('#ffcf24', false, h('div', { class: 'results' },
+    h('div', { class: 'faces' }, winners.slice(0, 3).map((p) => avatar(p, 'huge-face'))),
     h('h1', { css: { fontSize: 'clamp(36px, 11vw, 56px)' } }, `${winners.map((p) => p.name).join(' og ')} vann kvelden!`),
     h('ol', { class: 'rows' }, list.map((p) => h('li', { vars: { '--c': p.id === room.me ? '#fff' : p.color } },
       h('span', { class: 'n' }, String(p.rank)),
       h('div', {}, h('div', { class: 'name' }, p.name), h('div', { class: 'sub' }, count(p.wins, 'siger', 'sigrar'))),
       h('span', { class: 'pts' }, String(p.score))))),
-    got.length > 0 && h('div', { class: 'ouch' }, h('div', { class: 'big' }, `${names(got, 'gotValue')} fekk mest straff`), h('p', {}, `${names(gave, 'gaveValue')} delte ut mest`)),
+    got.length > 0 && h('div', { class: 'ouch' }, avatar(got[0], 'mid'), h('div', { class: 'big' }, `${names(got, 'gotValue')} fekk mest straff`), h('p', {}, `${names(gave, 'gaveValue')} delte ut mest`)),
     got.length > 0 && h('div', { class: 'stack' }, h('h2', {}, 'Straffa'), h('ul', { class: 'hits' }, got.map((p) => h('li', {}, h('b', {}, p.name), ' fekk ', itemText(info.items, p.got))))),
     isHost() ? h('button', { class: 'wide', onclick: () => tell({ t: 'lobby' }) }, 'Ny kveld, nullstill poenga') : h('h2', {}, `${hostName()} kan starte på nytt`),
     h('div', { class: 'foot' }, historyButton(), leave())));
@@ -402,10 +454,101 @@ const boomScreen = (v) => {
   if (v.me) { boom(); buzz(600); } else beep(120, 0.4, 'sawtooth', 0.15, 40);
   paint(v.me ? INK : '#ffcf24', true, v.me
     ? stage(h('div', { class: 'huge white' }, 'BOOM!'), h('p', { class: 'big white' }, 'Du røyk ut'))
-    : stage(h('div', { class: 'big' }, 'Det small hos ', who(v.who)), h('p', { class: 'rule' }, v.left > 1 ? `${v.left} er framleis med` : 'Då har vi ein vinnar!')));
+    : stage(avatar(v.who, 'huge-face'), h('div', { class: 'big' }, 'Det small hos ', who(v.who)), h('p', { class: 'rule' }, v.left > 1 ? `${v.left} er framleis med` : 'Då har vi ein vinnar!')));
 };
 
 const SCREENS = {
+  slap(v) {
+    const pts = h('p', { class: 'top big' }, String(v.pts)), say = h('p', { class: 'low rule' }, `${v.i + 1} av ${v.of}`);
+    let used = !!v.result;
+    const grid = h('div', { class: 'slapgrid' }, v.cells.map((p, c) => {
+      if (!p) return h('span');
+      const b = onTap(h('button', { 'aria-label': p.name }, avatar(p, 'fill')), (e) => {
+        if (used) return;
+        used = true;
+        b.classList.add('slapped');
+        buzz(30);
+        beep(220, 0.09, 'sawtooth', 0.3, 80);
+        input({ c, ms: e.timeStamp - v.t0 });
+      });
+      return b;
+    }));
+    paint('#ffb35c', true, stage(pts, h('div', { class: 'big' }, 'Slå ', v.target.id === room.me ? 'deg sjølv!' : who(v.target)), grid, say));
+    v.onpatch = (d) => {
+      if (d.result) {
+        pts.textContent = v.pts;
+        document.body.style.setProperty('--bg', d.result === 'hit' ? '#2ff07c' : '#ff5a4e');
+        if (d.result === 'wrong') beep(140, 0.25);
+      }
+      if (d.slapper) { say.replaceChildren('Au! ', who(d.slapper), ' slo deg'); buzz(80); }
+    };
+  },
+
+  tomato(v) {
+    const mine = v.everyone.find((p) => p.id === v.me), others = v.everyone.filter((p) => p !== mine);
+    const cards = new Map();
+    const card = (p, cls) => {
+      const pips = h('span', { class: 'pips' }), box = h('span', { class: 'facebox' }, avatar(p, 'fill'));
+      const el = h(p === mine ? 'div' : 'button', { class: cls, 'aria-label': p.name }, box, h('b', {}, p.name), pips);
+      cards.set(p.id, { el, box, pips });
+      return el;
+    };
+    const show = () => cards.forEach((c, id) => {
+      const n = v.lives[id];
+      c.pips.replaceChildren(...Array.from({ length: v.max }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
+      c.el.classList.toggle('dead', !n);
+    });
+    let ready = 0;
+    const me = card(mine, 'mecard');
+    const grid = h('div', { class: `foes${others.length > 6 ? ' many' : ''}` }, others.map((p) => {
+      const el = onTap(card(p, 'foe'), () => {
+        const now = performance.now();
+        if (now < ready || !v.lives[v.me] || !v.lives[p.id]) return;
+        ready = now + v.load;
+        beep(500, 0.15, 'sine', 0.2, 1200);
+        input({ to: p.id });
+        grid.classList.add('loading');
+        later(v.load, () => grid.classList.remove('loading'));
+      });
+      return el;
+    }));
+    const air = h('div', { class: 'air' });
+    const say = h('p', { class: 'rule' }, v.lives[v.me] ? 'Trykk på eit fjes for å kaste' : 'Du er ute, men følg med');
+    paint('#9bdc6a', true, stage(me, say, grid, air));
+    show();
+    v.onpatch = (d) => {
+      if (d.incoming && v.lives[v.me]) {
+        const t = d.incoming;
+        beep(900, 0.12, 'square', 0.12, 500);
+        buzz(40);
+        const b = onTap(h('button', { class: 'tomato', css: { left: `${t.x}%`, top: `${t.y}%`, animationDuration: `${v.fly}ms` }, 'aria-label': 'Stopp tomaten' }, svg('tomato')), (e) => {
+          e.stopPropagation();
+          b.remove();
+          beep(700, 0.06);
+          input({ block: t.id });
+        });
+        air.append(b);
+        later(v.fly + 100, () => b.remove());
+      }
+      if (d.lives) show();
+      if (d.splat) {
+        const box = cards.get(d.splat.id)?.box;
+        if (box) {
+          const s = h('span', { class: 'splat' }, svg('splat'));
+          box.append(s);
+          later(1400, () => s.remove());
+        }
+        if (d.splat.id === v.me) {
+          buzz(200);
+          beep(180, 0.3, 'sawtooth', 0.3, 60);
+          document.body.style.setProperty('--bg', '#ff5a4e');
+          later(250, () => document.body.style.setProperty('--bg', '#9bdc6a'));
+          say.replaceChildren(...(v.lives[v.me] ? ['Au! Tomat frå ', who(d.splat.from)] : ['Du er ute! ', who(d.splat.from), ' tok deg']));
+        } else beep(260, 0.12, 'sawtooth', 0.12, 90);
+      }
+    };
+  },
+
   word(v) {
     if (v.phase === 'boom') return boomScreen(v);
     const hold = v.phase === 'hold';
@@ -490,7 +633,7 @@ const SCREENS = {
       return paint('#ff5a4e', true, stage(
         h('div', { class: `bombBox${v.from ? ' in' : ''}` }, svg('bomb')),
         h('div', { class: 'big' }, v.from ? [who(v.from), ' sende deg bomba!'] : 'Du har bomba!'),
-        h('div', { class: 'targets' }, v.targets.map((p) => onTap(h('button', { vars: { '--c': p.color } }, p.name), () => {
+        h('div', { class: 'targets' }, v.targets.map((p) => onTap(h('button', { vars: { '--c': p.color } }, avatar(p, 'mid'), h('span', {}, p.name)), () => {
           if (used || performance.now() - v.t0 < 320) return;
           used = true;
           input({ to: p.id });
@@ -500,6 +643,7 @@ const SCREENS = {
     if (v.sent) beep(500, 0.25, 'sine', 0.2, 1400);
     paint(v.out ? '#cfc8e6' : '#ffb35c', true, stage(
       v.sent && h('div', { class: 'sent' }, svg('bomb')),
+      avatar(v.holder, 'huge-face'),
       h('div', { class: 'big' }, who(v.holder), ' har bomba'),
       h('p', { class: 'rule' }, v.out ? 'Du er ute av denne runda.' : 'Ver klar!')));
   },
@@ -533,7 +677,7 @@ const SCREENS = {
         h('p', { class: 'rule' }, v.dead ? (v.me ? 'Du er ute.' : 'Og er ute.') : 'Eitt liv igjen.')));
     }
     paint(v.lives ? '#8fdcff' : '#cfc8e6', true, stage(lives, v.threw && h('div', { class: 'sent' }, svg('ball')),
-      h('div', { class: 'big' }, 'Ballen flyg til ', who(v.to))));
+      avatar(v.to, 'huge-face'), h('div', { class: 'big' }, 'Ballen flyg til ', who(v.to))));
   },
 
   chain(v) {
