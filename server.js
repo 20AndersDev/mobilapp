@@ -14,7 +14,7 @@ const POINTS = [5, 3, 2];
 const CATALOG = GAMES.map(({ id, name, bg, rule }) => ({ id, name, bg, rule }));
 // Straff ein kan kjøpe til andre for poeng. Legg gjerne til fleire her.
 const ITEMS = [
-  { id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 3, max: 10 }, // max: kor mange éin person kan få på ein kveld
+  { id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 2, max: 10 }, // max: kor mange éin person kan få på ein kveld
   { id: 'shot', name: 'Shot', one: 'shot', many: 'shots', cost: 10, max: 2 },
 ];
 // Profilbilete ligg berre i minnet, og blir sletta saman med lobbyen.

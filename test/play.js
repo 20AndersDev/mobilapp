@@ -189,13 +189,13 @@ const evening = async () => {
   await until(() => bots[1].room.phase === 'shop', 1000, 'strafferunda');
   const bank = (b) => bots[0].room.players.find((p) => p.id === b.room.me).bank;
   const [rich, victim] = [bots[0], bots[1]].sort((x, y) => bank(y) - bank(x)), had = bank(rich);
-  assert.ok(had >= 3);
+  assert.ok(had >= 2);
   say(rich, { t: 'buy', to: rich.room.me, item: 'slurk' });   // seg sjølv
   say(rich, { t: 'buy', to: victim.room.me, item: 'song' });  // finst ikkje lenger
   for (let i = 0; i < 9; i++) say(rich, { t: 'buy', to: victim.room.me, item: 'slurk' }); // går tom for poeng
   await sleep(200);
-  const sips = Math.floor(had / 3);
-  assert.deepEqual([bots[0].room.hits.length, bank(rich)], [sips, had % 3]);
+  const sips = Math.floor(had / 2);
+  assert.deepEqual([bots[0].room.hits.length, bank(rich)], [sips, had % 2]);
   say(bots[1], { t: 'finish' }); // ikkje vert
   await sleep(100);
   assert.equal(bots[0].room.phase, 'shop');
@@ -204,7 +204,7 @@ const evening = async () => {
   const s = bots[1].room.summary;
   assert.equal(s.length, 3);
   assert.equal(s.find((p) => p.name === 'Espen').score, quitScore);
-  assert.equal(s.reduce((n, p) => n + p.gotValue, 0), sips * 3);
+  assert.equal(s.reduce((n, p) => n + p.gotValue, 0), sips * 2);
   assert.equal(s.find((p) => p.id === victim.room.me).got.slurk, sips);
   assert.ok(s[0].score >= s[1].score && s[1].score >= s[2].score);
   quitter.ws.close();
