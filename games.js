@@ -165,53 +165,6 @@ const ball = {
   },
 };
 
-const chain = {
-  id: 'chain', name: 'Lyskjeda', bg: '#b49bff',
-  rule: 'Mobilane lyser opp i ei rekkjefølgje. Hugs henne, og trykk på din mobil når det er din tur.',
-  start(g) {
-    let alive = [...g.players], len = Math.max(3, Math.min(5, g.players.length));
-    const out = [], MAX = 14;
-    const round = () => {
-      const seq = Array.from({ length: len }, () => pick(alive));
-      const step = Math.max(480, 850 - len * 35);
-      g.input = null;
-      g.players.forEach((p) => g.view(p, { k: 'chain', phase: 'show', len, out: !alive.includes(p) }));
-      seq.forEach((p, i) => g.after(1100 + i * step, () => g.patch(p, { flash: i + 1, dur: step - 170 })));
-      g.after(1100 + len * step + 200, () => repeat(seq));
-    };
-    const repeat = (seq) => {
-      let i = 0;
-      const last = new Map();
-      g.players.forEach((p) => g.view(p, { k: 'chain', phase: 'repeat', len, done: 0, out: !alive.includes(p) }));
-      const wait = () => { const at = i; g.after(4000, () => { if (g.input && at === i) fail(seq[i], seq[i], 'slow'); }); };
-      const fail = (loser, expected, why) => {
-        g.input = null;
-        alive = alive.filter((p) => p !== loser);
-        out.push(loser);
-        g.players.forEach((p) => g.view(p, { k: 'chain', phase: 'fail', me: p === loser, who: face(loser), expected: face(expected), why }));
-        g.after(2800, () => alive.length > 1 ? round() : g.finish(knockout(g.players, out, alive)));
-      };
-      g.input = (p) => {
-        if (!alive.includes(p) || Date.now() - (last.get(p) || 0) < 150) return;
-        last.set(p, Date.now());
-        if (p !== seq[i]) return fail(p, seq[i], 'wrong');
-        i++;
-        g.patch(p, { flash: 100 + i, dur: 220 });
-        g.players.forEach((q) => g.patch(q, { done: i }));
-        if (i < seq.length) return wait();
-        g.input = null;
-        g.after(500, () => {
-          g.players.forEach((q) => g.view(q, { k: 'chain', phase: 'ok', len }));
-          len++;
-          g.after(1500, () => len <= MAX ? round() : g.finish(knockout(g.players, out, alive, 'Klarte heile kjeda!')));
-        });
-      };
-      wait();
-    };
-    round();
-  },
-};
-
 const mole = {
   id: 'mole', name: 'Muldvarpen', bg: '#35c46a',
   rule: 'Muldvarpen hoppar mellom mobilane. Trykk på han når han er hos deg, men aldri på piggsvinet.',
@@ -515,4 +468,4 @@ const tomato = {
   },
 };
 
-export const GAMES = [react, bomb, word, slap, tomato, ball, chain, mole, taps, clock, stroop];
+export const GAMES = [react, bomb, word, slap, tomato, ball, mole, taps, clock, stroop];

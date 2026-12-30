@@ -51,8 +51,8 @@ room({ tour: { i: 1, of: 3, next: 'mole' } }); ok('turnering i lobbyen', 'Neste:
 room({ hostId: 'p1' }); ok('gjest i lobbyen', 'Ola vel');
 const res = players.map((p, i) => ({ id: p.id, name: p.name, color: p.color, rank: i + 1, label: 'x', pts: 1 }));
 const hits = [{ from: 'p1', to: 'p0', item: 'slurk' }, { from: 'p1', to: 'p0', item: 'slurk' }, { from: 'borte', to: 'p2', item: 'shot' }];
-for (const g of games) { room({ phase: 'intro', game: g.id, startsIn: 5000 }); ok(`intro ${g.id}`, g.name); room({ phase: 'results', game: g.id, results: res, hits }); ok(`resultat ${g.id}`, 'Du må ta 2 slurkar (alkoholfritt)'); }
-T.setAim('p1'); ok('butikk', '5 p');
+for (const g of games) { room({ phase: 'intro', game: g.id, startsIn: 5000 }); ok(`intro ${g.id}`, g.name); room({ phase: 'results', game: g.id, results: res, hits }); ok(`resultat ${g.id}`, 'Spar på poenga'); }
+for (const hostId of ['p0', 'p1']) { room({ phase: 'shop', hits, hostId }); ok('strafferunde', 'Du må ta 2 slurkar (alkoholfritt)'); T.setAim('p1'); ok('butikk', '5 p'); }
 for (const hostId of ['p0', 'p1']) for (const tour of [{ i: 1, of: 2, next: 'mole' }, { i: 2, of: 2 }]) { room({ phase: 'results', game: 'bomb', results: res, tour, hostId }); ok('resultat i turnering'); }
 const summary = players.map((p, i) => ({ ...p, rank: i + 1, wins: 1, got: i ? { shot: i } : {}, gave: i ? {} : { shot: 3 }, gotValue: i * 5, gaveValue: i ? 0 : 15 }));
 room({ phase: 'summary', summary }); ok('oppsummering', 'Per fekk mest straff');
@@ -70,7 +70,6 @@ const views = [
   { k: 'bomb', phase: 'hold', from: b, targets: [b, c] }, { k: 'bomb', phase: 'hold', targets: [b] }, { k: 'bomb', phase: 'safe', holder: b, sent: true }, ...[true, false].flatMap((me) => ['bomb', 'word'].map((k) => ({ k, phase: 'boom', me, who: b, left: 2 }))),
   ...['hold', 'watch'].flatMap((phase) => [{ mine: false, last: { word: 'ELG', who: b, need: 2, ms: 7000 }, votes: 1 }, { mine: true, last: { word: 'ELG', who: a, need: 2, ms: 7000 } }, { back: true }].map((x) => ({ k: 'word', phase, prompt: { text: 'Dyr' }, holder: b, left: 2, ...x }))),
   { k: 'ball', phase: 'in', travel: 1000, lives: 1 }, { k: 'ball', phase: 'idle', to: b, lives: 0, threw: true }, { k: 'ball', phase: 'miss', me: true, who: a, why: 'for sein', lives: 1 }, { k: 'ball', phase: 'miss', who: b, why: 'for sein', dead: true, lives: 1 },
-  { k: 'chain', phase: 'show', len: 3 }, { k: 'chain', phase: 'repeat', len: 3, done: 1 }, { k: 'chain', phase: 'ok', len: 3 }, ...['slow', 'wrong'].map((why) => ({ k: 'chain', phase: 'fail', who: b, expected: c, why })),
   ...['mole', 'pig'].map((kind) => ({ k: 'mole', phase: 'up', kind, pts: 0, x: 1, y: 1, dur: 1 })), ...[undefined, 'hit', 'ouch', 'missed', 'dodged'].map((last) => ({ k: 'mole', phase: 'empty', pts: 0, last })),
   ...['p0', 'p1'].map((id) => ({ k: 'slap', i: 0, of: 14, dur: 1, pts: 0, target: players.find((p) => p.id === id), cells: [a, b, null, c] })), ...[5, 0].map((x) => ({ k: 'tomato', me: 'p0', everyone: players, lives: { p0: x, p1: 5, p2: 0 }, max: 5, load: 1, fly: 1 })),
   { k: 'taps', dur: 8000 }, { k: 'clock', phase: 'run', target: 6000, hide: 2000 }, { k: 'clock', phase: 'stopped' }, { k: 'stroop', phase: 'q', i: 1, of: 10, word: 'raud', ink: 'blå', options: ['raud'] }, { k: 'stroop', phase: 'done' },

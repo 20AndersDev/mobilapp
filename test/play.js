@@ -19,12 +19,10 @@ const until = async (fn, ms, what) => {
   while (!fn()) { if (Date.now() - t > ms) throw new Error(`Tidsavbrot: ${what}`); await sleep(20); }
 };
 
-const shared = {}; // lyskjeda: robotane ser kven som blinkar
 const bot = (skill, key) => {
   const b = { room: null, hello: null, nope: null, views: 0 };
   const act = (v) => {
     const send = (ms, x) => setTimeout(() => b.ws.send(JSON.stringify({ t: 'in', n: v.n, ...x })), ms);
-    const s = shared[key] ||= { seq: [] };
     if (v.k === 'react' && v.phase === 'go') send(150 + skill * 80, { ms: 150 + skill * 80 });
     if (v.k === 'bomb' && v.phase === 'hold') send(400, { to: v.targets[0].id });
     if (v.k === 'word' && v.phase === 'hold') {
@@ -47,12 +45,6 @@ const bot = (skill, key) => {
     if (v.k === 'taps') send(7000, { c: 40 + skill * 10 });
     if (v.k === 'clock' && v.phase === 'run') send(v.target + skill * 200, { ms: v.target + skill * 200 });
     if (v.k === 'stroop' && v.phase === 'q') { if (skill === 3 && v.i === 2) send(50, { a: 'feil' }); send(skill === 3 && v.i === 2 ? 1400 : 200 + skill * 50, { a: v.ink }); }
-    if (v.k === 'chain' && v.phase === 'show' && b.first) s.seq = [];
-    if (v.k === 'chain' && v.phase === 'repeat') turn(0);
-  };
-  const turn = (done) => {
-    const s = shared[key];
-    if (s.seq[done] === b && !(s.seq.length >= 6 && Math.random() < 0.4)) setTimeout(() => b.ws.send(JSON.stringify({ t: 'in', n: b.v.n })), 200);
   };
   b.open = (msg) => new Promise((res) => {
     b.ws = new WebSocket(URL);
@@ -64,10 +56,6 @@ const bot = (skill, key) => {
       if (m.t === 'room') { b.room = m; res(b); }
       if (m.t === 'view') { b.views++; b.v = m.v; if (!b.manual) act(m.v); }
       if (m.t === 'patch' && b.v?.n === m.n) Object.assign(b.v, m.data);
-      if (m.t === 'patch' && b.v?.k === 'chain') {
-        if (m.data.flash && b.v.phase === 'show') shared[key].seq.push(b);
-        if (m.data.done != null) turn(m.data.done);
-      }
     });
   });
   return b;
@@ -75,7 +63,6 @@ const bot = (skill, key) => {
 
 const playOne = async (game) => {
   const bots = [0, 1, 2, 3].map((i) => bot(i, game.id));
-  bots[0].first = true;
   await bots[0].open({ t: 'create', name: 'Kari' });
   const code = bots[0].room.code;
   for (const b of bots.slice(1)) await b.open({ t: 'join', code: code.toLowerCase(), name: 'Ola' });
@@ -187,15 +174,9 @@ const evening = async () => {
   await until(() => bots.every((b) => b.room.phase === 'results'), 40000, 'første leik i turneringa');
   assert.deepEqual([bots[0].room.tour.i, bots[0].room.tour.of], [1, 2]);
   assert.equal(get('Pål').dry, true);
-  const rich = bots.find((b) => b.room.players.find((p) => p.id === b.room.me).bank === 5);
-  const victim = bots.find((b) => b !== rich);
-  say(rich, { t: 'buy', to: rich.room.me, item: 'slurk' });   // seg sjølv
-  say(rich, { t: 'buy', to: victim.room.me, item: 'shot' });
-  say(rich, { t: 'buy', to: victim.room.me, item: 'slurk' }); // tomt for poeng
-  await until(() => bots[0].room.hits.length, 1000, 'straffa');
+  say(bots[0], { t: 'buy', to: bots[1].room.me, item: 'slurk' }); // ikkje mellom leikane
   await sleep(150);
-  assert.equal(bots[0].room.hits.length, 1);
-  assert.deepEqual([rich.room.players.find((p) => p.id === rich.room.me)].map((p) => [p.score, p.bank]), [[5, 0]]);
+  assert.equal(bots[0].room.hits.length, 0);
   say(bots[0], { t: 'start', game: 'mole' }); // turneringa bestemmer rekkjefølgja
   say(bots[0], { t: 'next' });
   await until(() => bots.every((b) => b.room.phase === 'results' && b.room.tour.i === 2), 40000, 'andre leik');
@@ -205,12 +186,26 @@ const evening = async () => {
   say(quitter, { t: 'leave' });
   await until(() => bots[0].room.players.length === 2, 1000, 'Espen gjekk');
   say(bots[0], { t: 'finish' });
+  await until(() => bots[1].room.phase === 'shop', 1000, 'strafferunda');
+  const bank = (b) => bots[0].room.players.find((p) => p.id === b.room.me).bank;
+  const [rich, victim] = [bots[0], bots[1]].sort((x, y) => bank(y) - bank(x)), had = bank(rich);
+  assert.ok(had >= 3);
+  say(rich, { t: 'buy', to: rich.room.me, item: 'slurk' });   // seg sjølv
+  say(rich, { t: 'buy', to: victim.room.me, item: 'song' });  // finst ikkje lenger
+  for (let i = 0; i < 9; i++) say(rich, { t: 'buy', to: victim.room.me, item: 'slurk' }); // går tom for poeng
+  await sleep(200);
+  const sips = Math.floor(had / 3);
+  assert.deepEqual([bots[0].room.hits.length, bank(rich)], [sips, had % 3]);
+  say(bots[1], { t: 'finish' }); // ikkje vert
+  await sleep(100);
+  assert.equal(bots[0].room.phase, 'shop');
+  say(bots[0], { t: 'finish' });
   await until(() => bots[1].room.phase === 'summary', 1000, 'oppsummeringa');
   const s = bots[1].room.summary;
   assert.equal(s.length, 3);
   assert.equal(s.find((p) => p.name === 'Espen').score, quitScore);
-  assert.equal(s.reduce((n, p) => n + p.gotValue, 0), 5);
-  assert.equal(s.find((p) => p.id === victim.room.me).got.shot, 1);
+  assert.equal(s.reduce((n, p) => n + p.gotValue, 0), sips * 3);
+  assert.equal(s.find((p) => p.id === victim.room.me).got.slurk, sips);
   assert.ok(s[0].score >= s[1].score && s[1].score >= s[2].score);
   quitter.ws.close();
   await quitter.open({ t: 'join', code, name: 'Espen' });
@@ -274,7 +269,7 @@ try {
   const s = await (await fetch(`http://localhost:${PORT}/api/history`)).json();
   assert.equal(s.total, GAMES.length + 2);
   assert.equal(s.games.filter((g) => g.game === 'kveld').length, 1);
-  assert.equal(s.people.reduce((n, p) => n + (p.got.shot || 0), 0), 1);
+  assert.equal(s.people.reduce((n, p) => n + (p.got.slurk || 0), 0) > 0, true);
   assert.equal(readFileSync(hfile, 'utf8').trim().split('\n').length, GAMES.length + 3);
   const kari = s.people.find((p) => p.name === 'Kari');
   assert.equal(kari.games, GAMES.length);

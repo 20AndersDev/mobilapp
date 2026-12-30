@@ -14,10 +14,8 @@ const POINTS = [5, 3, 2];
 const CATALOG = GAMES.map(({ id, name, bg, rule }) => ({ id, name, bg, rule }));
 // Straff ein kan kjøpe til andre for poeng. Legg gjerne til fleire her.
 const ITEMS = [
-  { id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 1 },
-  { id: 'armheving', name: 'Ti armhevingar', one: 'runde armhevingar', many: 'rundar armhevingar', cost: 2 },
-  { id: 'song', name: 'Syng ein song', one: 'song', many: 'songar', cost: 3 },
-  { id: 'shot', name: 'Shot', one: 'shot', many: 'shots', cost: 5, max: 1 }, // max: per mottakar i kvar pause
+  { id: 'slurk', name: 'Slurk', one: 'slurk', many: 'slurkar', cost: 3, max: 10 }, // max: kor mange éin person kan få på ein kveld
+  { id: 'shot', name: 'Shot', one: 'shot', many: 'shots', cost: 10, max: 2 },
 ];
 // Profilbilete ligg berre i minnet, og blir sletta saman med lobbyen.
 const faces = new Map(); // tilfeldig id -> JPEG
@@ -123,7 +121,6 @@ const stopGame = (room) => {
 const startGame = (room, id) => {
   const active = room.players.filter((p) => p.ws);
   if (active.length < 2) return;
-  room.hits = [];
   let game = GAMES.find((x) => x.id === id);
   if (!game) {
     // Miks: tek leikane i tilfeldig rekkjefølgje, og alle éin gong før nokon kjem igjen.
@@ -156,7 +153,7 @@ const startTour = (room, ids) => {
 
 const buy = (room, p, m) => {
   const item = ITEMS.find((x) => x.id === m.item), to = room.players.find((q) => q.id === m.to);
-  if (room.phase !== 'results' || !room.penalty || !item || !to || to === p || p.bank < item.cost) return;
+  if (room.phase !== 'shop' || !room.penalty || !item || !to || to === p || p.bank < item.cost) return;
   if (item.max && room.hits.filter((x) => x.to === to.id && x.item === item.id).length >= item.max) return;
   p.bank -= item.cost;
   p.gave[item.id] = (p.gave[item.id] || 0) + 1;
@@ -166,6 +163,13 @@ const buy = (room, p, m) => {
 };
 
 const value = (bag) => ITEMS.reduce((n, x) => n + (bag[x.id] || 0) * x.cost, 0);
+// Etter siste leik: først ei strafferunde der alle brukar poenga sine, så oppsummeringa.
+const wrapUp = (room) => {
+  const canBuy = room.players.length > 1 && room.players.some((p) => p.bank >= Math.min(...ITEMS.map((x) => x.cost)));
+  if (room.phase === 'shop' || !room.penalty || !canBuy) return finishEvening(room);
+  Object.assign(room, { phase: 'shop', tour: null, hits: [] });
+  sync(room);
+};
 const finishEvening = (room) => {
   const everyone = [...room.players, ...room.gone].sort((a, b) => b.score - a.score || b.wins - a.wins);
   room.summary = everyone.map(({ id, name, color, pic, score, wins, got, gave }) => ({
@@ -346,7 +350,7 @@ wss.on('connection', (ws, req) => {
     } else if (p.id === room.hostId) {
       if (m.t === 'tour' && room.phase === 'lobby') startTour(room, m.games);
       if (m.t === 'next' && ['lobby', 'results'].includes(room.phase) && room.tour?.i < room.tour?.list.length) startGame(room, room.tour.list[room.tour.i]);
-      if (m.t === 'finish' && room.played && ['lobby', 'results'].includes(room.phase)) finishEvening(room);
+      if (m.t === 'finish' && room.played && ['lobby', 'results', 'shop'].includes(room.phase)) wrapUp(room);
       if (m.t === 'penalty') { room.penalty = !!m.on; sync(room); }
       if (m.t === 'start' && ['lobby', 'results'].includes(room.phase) && !room.tour) startGame(room, m.game);
       if (m.t === 'lobby' && room.phase !== 'play') {

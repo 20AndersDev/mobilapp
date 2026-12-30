@@ -31,7 +31,6 @@ const ART = {
   word: `<path d="M62 27c4-14 15-17 22-10" fill="none" stroke="#8a5a2b" stroke-width="6" stroke-linecap="round"/><path d="m86 4 3 8 9-1-7 6 4 8-8-4-7 5 2-9-7-5 9-1z" fill="#fff"/><rect x="50" y="22" width="20" height="16" rx="4" transform="rotate(20 60 30)" fill="#4a3f73"/><circle cx="46" cy="62" r="34" fill="${INK}"/><path d="M32 78 46 44l14 34M37 67h18" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
   ball: `<circle cx="50" cy="50" r="46" fill="#fff"/><path d="M50 96a46 46 0 0 0 42-65C90 66 64 86 22 86a46 46 0 0 0 28 10z" fill="#d6dcf0"/><g fill="none" stroke="${INK}" stroke-width="5"><circle cx="50" cy="50" r="46"/><path d="M50 50C38 34 38 16 44 5M50 50c20 0 34 9 43 20M50 50c-10 18-24 26-39 27M30 9C22 34 28 52 38 63M95 42C74 28 58 28 45 34M67 92c2-20-4-32-13-41"/></g>`,
   react: `<rect x="28" y="4" width="44" height="92" rx="14" fill="${INK}"/><circle cx="50" cy="24" r="11" fill="#6b3540"/><circle cx="50" cy="50" r="11" fill="#6b5b2a"/><circle cx="50" cy="76" r="12" fill="#3cf07f"/>`,
-  chain: `<path d="M50 6a31 31 0 0 0-18 56c4 3 5 7 5 11h26c0-4 1-8 5-11A31 31 0 0 0 50 6z" fill="#fff3a6" stroke="${INK}" stroke-width="6"/><path d="M40 82h20M43 92h14" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M42 72V50l8 7 8-7v22" fill="none" stroke="${INK}" stroke-width="4"/>`,
   mole: `<ellipse cx="50" cy="90" rx="46" ry="9" fill="#5b3a22"/><path d="M16 88V50a34 38 0 0 1 68 0v38z" fill="#7b5a48"/><path d="M84 88V50A34 38 0 0 0 58 13c12 24 10 52-2 75z" fill="#664838"/><circle cx="36" cy="42" r="5" fill="${INK}"/><circle cx="64" cy="42" r="5" fill="${INK}"/><ellipse cx="50" cy="60" rx="20" ry="14" fill="#e8c3a8"/><ellipse cx="50" cy="52" rx="9" ry="7" fill="#ff7f8f"/><path d="M45 67h10v8H45z" fill="#fff"/><path d="M8 84c0-10 18-12 20 0zM72 84c2-12 20-10 20 0z" fill="#e8c3a8"/>`,
   pig: `<path d="m6 84 6-14-8-6 14-6-4-14 15 2 2-16 14 8 9-15 9 14 14-8 2 16 13 0-4 14 10 8-10 5 4 12z" fill="${INK}"/><path d="M24 88c0-30 14-42 28-42s27 14 27 42z" fill="#e8c3a8"/><circle cx="41" cy="64" r="4.5" fill="${INK}"/><circle cx="62" cy="64" r="4.5" fill="${INK}"/><path d="m35 56 10 4M68 56l-10 4" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><ellipse cx="51" cy="74" rx="7" ry="5" fill="${INK}"/>`,
   slap: `<circle cx="42" cy="56" r="34" fill="#ffd9b8" stroke="${INK}" stroke-width="6"/><path d="m26 46 10 5-10 5M46 48h10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M30 74c6-7 16-7 22 0" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M66 40c-3-10 2-14 7-8l1-20c1-6 8-5 8 0v14l3-12c2-5 8-3 7 2l-2 24c0 12-18 14-24 0z" fill="#fff" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>`,
@@ -175,6 +174,7 @@ const render = () => {
   if (room.phase === 'lobby') return lobby();
   if (room.phase === 'intro') return intro();
   if (room.phase === 'results') return results();
+  if (room.phase === 'shop') return shopScreen();
   if (room.phase === 'summary') return summaryScreen();
   if (view) return SCREENS[view.k](view);
   paint('#ffcf24', true, stage(h('div', { class: 'big' }, `Dei spelar ${gameOf(room.game).name}`), h('p', { class: 'rule' }, 'Du er med frå neste leik.')));
@@ -273,7 +273,7 @@ const tourNext = () => {
   const { i, of, next } = room.tour;
   return next
     ? h('button', { class: 'wide', disabled: !enough(), onclick: () => tell({ t: 'next' }) }, enough() ? `Neste: ${gameOf(next).name} (${i + 1} av ${of})` : 'Ventar på minst éin til')
-    : h('button', { class: 'wide', onclick: () => tell({ t: 'finish' }) }, 'Sjå oppsummeringa');
+    : h('button', { class: 'wide', onclick: () => tell({ t: 'finish' }) }, room.penalty ? 'Del ut straff' : 'Sjå oppsummeringa');
 };
 const finishButton = (label) => h('button', { class: 'quiet', onclick: () => tell({ t: 'finish' }) }, label);
 const hostName = () => room.players.find((p) => p.id === room.hostId)?.name;
@@ -391,23 +391,18 @@ const shop = () => {
     me.bank > 0 && target && h('div', { class: 'items' }, info.items.map((x) => {
       const full = x.max && room.hits.filter((y) => y.to === aim && y.item === x.id).length >= x.max;
       return h('button', { disabled: me.bank < x.cost || full, onclick: () => tell({ t: 'buy', to: aim, item: x.id }) },
-        h('span', {}, x.name, target.dry && ['slurk', 'shot'].includes(x.id) ? ' (alkoholfri)' : ''), h('b', {}, full ? 'Brukt' : `${x.cost} p`));
+        h('span', {}, x.name, target.dry && ['slurk', 'shot'].includes(x.id) ? ' (alkoholfri)' : ''), h('b', {}, full ? 'Har fått nok' : `${x.cost} p`));
     })),
     room.hits.length > 0 && h('ul', { class: 'hits' }, room.hits.slice(-6).reverse().map((x) => h('li', {}, h('b', {}, person(x.from)?.name || 'Nokon'), ' gav ', h('b', {}, person(x.to)?.name || 'nokon'), ` ${count(1, item(x.item).one)}`))),
-    room.tour ? null : h('p', { class: 'sub' }, 'Straffa kostar ikkje plass på lista. Poenga dine der står fast.'));
+    h('p', { class: 'sub' }, 'Å bruke poeng endrar ikkje plassen din på lista.'));
 };
 
 const results = () => {
   const g = gameOf(room.game), mine = room.results.find((r) => r.id === room.me);
   if (cheered !== room.round) {
     cheered = room.round;
-    seenHits = 0;
-    aim = null;
     if (mine?.rank === 1) fanfare();
   }
-  const hits = room.hits.filter((x) => x.to === room.me).length;
-  if (hits > seenHits) { buzz([120, 60, 120]); beep(300, 0.35, 'sawtooth', 0.2, 90); }
-  seenHits = hits;
   const total = [...room.players].sort((a, b) => b.score - a.score);
   const last = room.tour && !room.tour.next;
   paint(g.bg, false, h('div', { class: 'results' },
@@ -417,14 +412,31 @@ const results = () => {
       h('span', { class: 'n' }, String(r.rank)),
       h('div', {}, h('div', { class: 'name' }, r.name), h('div', { class: 'sub' }, r.label)),
       h('span', { class: 'pts' }, `+${r.pts}`)))),
-    shop(),
     h('div', { class: 'stack' }, h('h2', {}, 'Samanlagt'), h('div', { class: 'total' }, total.map((p) => tag(p, h('b', {}, String(p.score)))))),
-    last && h('h2', {}, room.penalty ? 'Siste leik er spelt. Bruk opp poenga!' : 'Siste leik er spelt.'),
+    room.penalty && h('p', {}, last ? 'Siste leik er spelt. No blir det strafferunde!' : 'Spar på poenga. Etter siste leik kan du bruke dei på å gi andre straff.'),
     isHost()
       ? room.tour ? h('div', { class: 'stack' }, tourNext(), !last && finishButton('Avslutt turneringa no'))
-        : h('div', { class: 'stack' }, h('button', { class: 'wide', onclick: () => tell({ t: 'finish' }) }, 'Avslutt og sjå oppsummering'), h('h2', {}, 'Neste leik'), singlePicker())
-      : h('h2', {}, room.tour?.next ? `Neste: ${gameOf(room.tour.next).name}. ${hostName()} startar` : last ? `${hostName()} viser oppsummeringa` : `${hostName()} vel neste leik`),
+        : h('div', { class: 'stack' }, h('button', { class: 'wide', onclick: () => tell({ t: 'finish' }) }, room.penalty ? 'Avslutt og del ut straff' : 'Avslutt og sjå oppsummering'), h('h2', {}, 'Neste leik'), singlePicker())
+      : h('h2', {}, room.tour?.next ? `Neste: ${gameOf(room.tour.next).name}. ${hostName()} startar` : last ? `${hostName()} går vidare` : `${hostName()} vel neste leik`),
     h('div', { class: 'foot' }, historyButton(), leave())));
+};
+
+const shopScreen = () => {
+  if (cheered !== `b${room.round}`) {
+    cheered = `b${room.round}`;
+    seenHits = 0;
+    aim = null;
+  }
+  const hits = room.hits.filter((x) => x.to === room.me).length;
+  if (hits > seenHits) { buzz([120, 60, 120]); beep(300, 0.35, 'sawtooth', 0.2, 90); }
+  seenHits = hits;
+  const left = [...room.players].sort((a, b) => b.bank - a.bank);
+  paint('#ff8a1f', false, h('div', { class: 'results' },
+    h('h1', { css: { fontSize: 'clamp(36px, 11vw, 56px)' } }, 'Strafferunde'),
+    shop(),
+    h('div', { class: 'stack' }, h('h2', {}, 'Poeng igjen å bruke'), h('div', { class: 'total' }, left.map((p) => tag(p, h('b', {}, String(p.bank)))))),
+    isHost() ? h('button', { class: 'wide', onclick: () => tell({ t: 'finish' }) }, 'Ferdig, vis oppsummeringa') : h('h2', {}, `${hostName()} viser oppsummeringa når alle er ferdige`),
+    h('div', { class: 'foot' }, leave())));
 };
 
 const summaryScreen = () => {
@@ -678,32 +690,6 @@ const SCREENS = {
     }
     paint(v.lives ? '#8fdcff' : '#cfc8e6', true, stage(lives, v.threw && h('div', { class: 'sent' }, svg('ball')),
       avatar(v.to, 'huge-face'), h('div', { class: 'big' }, 'Ballen flyg til ', who(v.to))));
-  },
-
-  chain(v) {
-    if (v.phase === 'fail') {
-      if (v.me) { buzz(300); beep(140, 0.4); }
-      return paint(v.me ? '#ff5a4e' : '#ffcf24', true, stage(
-        h('div', { class: 'big' }, v.me ? 'Du røyk ut!' : [who(v.who), ' røyk ut']),
-        h('p', { class: 'rule' }, v.why === 'slow' ? 'Trykket kom aldri.' : ['Det var ', who(v.expected), ' sin tur.'])));
-    }
-    if (v.phase === 'ok') { beep(660, 0.12); later(120, () => beep(990, 0.2)); return paint('#2ff07c', true, stage(h('div', { class: 'big' }, `${v.len} på rad!`), h('p', { class: 'rule' }, 'Neste kjede er eitt hakk lengre.'))); }
-    const color = room.players.find((p) => p.id === room.me)?.color || '#fff';
-    const dots = h('div', { class: 'dots white' }, Array.from({ length: v.len }, (_, i) => h('i', { class: i < (v.done || 0) ? 'on' : '' })));
-    const text = h('div', { class: 'big white' }, v.out ? 'Du er ute, men følg med' : v.phase === 'show' ? 'Følg med på mobilane' : 'Trykk når det er din tur');
-    const node = stage(text, dots);
-    if (v.phase === 'repeat' && !v.out) onTap(node, () => input());
-    paint(INK, true, node);
-    v.onpatch = (d) => {
-      if (d.done != null) [...dots.children].forEach((x, i) => x.classList.toggle('on', i < d.done));
-      if (d.flash) {
-        document.body.style.setProperty('--bg', color);
-        text.classList.remove('white');
-        buzz(60);
-        beep(v.phase === 'show' ? 520 : 780, d.dur / 1000, 'sine', 0.25);
-        later(d.dur, () => { document.body.style.setProperty('--bg', INK); text.classList.add('white'); });
-      }
-    };
   },
 
   mole(v) {
