@@ -1,0 +1,17 @@
+{
+  "name": "mobilfest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/screens.js && node test/history.js && node test/play.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  },
+  "engines": {
+    "node": "26.x"
+  }
+}

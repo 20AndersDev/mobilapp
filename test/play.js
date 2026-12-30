@@ -1,0 +1,229 @@
+// Spelar alle leikane med fire robotspelarar mot ein ekte server.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { GAMES } from '../games.js';
+
+const PORT = 3999, URL = `ws://localhost:${PORT}`;
+const hfile = join(mkdtempSync(join(tmpdir(), 'mobilfest-')), 'h.jsonl');
+const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT, HISTORY_FILE: hfile, SUPABASE_URL: '', SUPABASE_SECRET_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+let errors = '';
+srv.stderr.on('data', (d) => { errors += d; });
+await new Promise((r) => srv.stdout.once('data', r));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms, what) => {
+  const t = Date.now();
+  while (!fn()) { if (Date.now() - t > ms) throw new Error(`Tidsavbrot: ${what}`); await sleep(20); }
+};
+
+const shared = {}; // lyskjeda: robotane ser kven som blinkar
+const bot = (skill, key) => {
+  const b = { room: null, hello: null, nope: null, views: 0 };
+  const act = (v) => {
+    const send = (ms, x) => setTimeout(() => b.ws.send(JSON.stringify({ t: 'in', n: v.n, ...x })), ms);
+    const s = shared[key] ||= { seq: [] };
+    if (v.k === 'react' && v.phase === 'go') send(150 + skill * 80, { ms: 150 + skill * 80 });
+    if (v.k === 'bomb' && v.phase === 'hold') send(400, { to: v.targets[0].id });
+    if (v.k === 'word' && v.phase === 'hold') {
+      const ok = (v.prompt.start || 'X') + Array.from({ length: 6 }, () => 'ABDEFGHIKLMNO'[Math.floor(Math.random() * 13)]).join('') + (v.prompt.has || '');
+      send(900, { word: ok.toLowerCase() });
+    }
+    if (v.k === 'ball' && v.phase === 'in') { const e = Math.random() < 0.75 ? 0 : 400; send(v.travel + e, { ms: v.travel + e }); }
+    if (v.k === 'mole' && v.phase === 'up' && (v.kind === 'mole' || skill === 3)) send(200 + skill * 100, { ms: 200 + skill * 100 });
+    if (v.k === 'taps') send(7000, { c: 40 + skill * 10 });
+    if (v.k === 'clock' && v.phase === 'run') send(v.target + skill * 200, { ms: v.target + skill * 200 });
+    if (v.k === 'stroop' && v.phase === 'q') { if (skill === 3 && v.i === 2) send(50, { a: 'feil' }); send(skill === 3 && v.i === 2 ? 1400 : 200 + skill * 50, { a: v.ink }); }
+    if (v.k === 'chain' && v.phase === 'show' && b.first) s.seq = [];
+    if (v.k === 'chain' && v.phase === 'repeat') turn(0);
+  };
+  const turn = (done) => {
+    const s = shared[key];
+    if (s.seq[done] === b && !(s.seq.length >= 6 && Math.random() < 0.4)) setTimeout(() => b.ws.send(JSON.stringify({ t: 'in', n: b.v.n })), 200);
+  };
+  b.open = (msg) => new Promise((res) => {
+    b.ws = new WebSocket(URL);
+    b.ws.on('open', () => { b.ws.send(JSON.stringify(msg)); });
+    b.ws.on('message', (raw) => {
+      const m = JSON.parse(raw);
+      if (m.t === 'hello') b.hello = m;
+      if (m.t === 'nope') { b.nope = m.text; res(b); }
+      if (m.t === 'room') { b.room = m; res(b); }
+      if (m.t === 'view') { b.views++; b.v = m.v; if (!b.manual) act(m.v); }
+      if (m.t === 'patch' && b.v?.n === m.n) Object.assign(b.v, m.data);
+      if (m.t === 'patch' && b.v?.k === 'chain') {
+        if (m.data.flash && b.v.phase === 'show') shared[key].seq.push(b);
+        if (m.data.done != null) turn(m.data.done);
+      }
+    });
+  });
+  return b;
+};
+
+const playOne = async (game) => {
+  const bots = [0, 1, 2, 3].map((i) => bot(i, game.id));
+  bots[0].first = true;
+  await bots[0].open({ t: 'create', name: 'Kari' });
+  const code = bots[0].room.code;
+  for (const b of bots.slice(1)) await b.open({ t: 'join', code: code.toLowerCase(), name: 'Ola' });
+  await until(() => bots[0].room.players.length === 4, 2000, 'alle i lobbyen');
+  assert.deepEqual(bots[0].room.players.map((p) => p.name), ['Kari', 'Ola', 'Ola 2', 'Ola 3']);
+  bots[1].ws.send(JSON.stringify({ t: 'start', game: game.id })); // ikkje vert: skal ignorerast
+  await sleep(100);
+  assert.equal(bots[0].room.phase, 'lobby');
+  bots[0].ws.send(JSON.stringify({ t: 'start', game: game.id }));
+  await until(() => bots.every((b) => b.room.phase === 'results'), 180000, game.id);
+  const r = bots[0].room.results;
+  assert.equal(r.length, 4);
+  assert.equal(r[0].rank, 1);
+  assert.ok(r.every((x) => x.label && !/NaN|undefined/.test(x.label)));
+  if (['react', 'clock', 'stroop'].includes(game.id)) assert.equal(r[0].name, 'Kari');
+  if (game.id === 'taps') assert.equal(r[0].name, 'Ola 3');
+  if (game.id === 'mole') assert.equal(r[3].name, 'Ola 3');
+  console.log(`✓ ${game.name}: ${r.map((x) => `${x.rank}. ${x.name} (${x.label})`).join(', ')}`);
+  bots.forEach((b) => b.ws.close());
+};
+
+const reconnect = async () => {
+  const a = bot(0, 'rc'), b = bot(1, 'rc'), c = bot(2, 'rc');
+  await a.open({ t: 'create', name: 'A' });
+  const code = a.room.code;
+  await b.open({ t: 'join', code, name: 'B' });
+  a.ws.send(JSON.stringify({ t: 'start', game: 'clock' }));
+  await until(() => b.v, 8000, 'klokka i gang');
+  await c.open({ t: 'join', code, name: 'C' });
+  assert.equal(c.room.playing, false, 'den som kjem seint, ventar');
+  b.ws.terminate();
+  const before = b.views;
+  await b.open({ t: 'rejoin', code, token: b.hello.token });
+  await until(() => b.views > before, 1000, 'skjermen tilbake');
+  assert.equal(a.room.players.length, 3);
+  a.ws.terminate();
+  await until(() => b.room.hostId === b.room.me, 8000, 'ny vert');
+  const d = bot(0, 'rc');
+  await d.open({ t: 'join', code: 'QQQQ', name: 'D' });
+  assert.match(d.nope, /Fann ingen lobby/);
+  [b, c, d].forEach((x) => x.ws.close());
+  console.log('✓ Nettbrot, sein spelar, nytt vertskap og feil kode');
+};
+
+const wordRules = async () => {
+  const bots = [0, 1, 2].map((i) => bot(i, 'wr'));
+  await bots[0].open({ t: 'create', name: 'A' });
+  for (const b of bots.slice(1)) await b.open({ t: 'join', code: bots[0].room.code, name: 'B' });
+  bots.forEach((b) => { b.manual = true; });
+  bots[0].ws.send(JSON.stringify({ t: 'start', game: 'word' }));
+  await until(() => bots.every((b) => b.v), 8000, 'ordbomba i gang');
+  const say = (b, x) => b.ws.send(JSON.stringify({ t: 'in', n: b.v.n, ...x }));
+  const holder = () => bots.find((b) => b.v.phase === 'hold');
+  const a = holder(), { start = 'X', has = '' } = a.v.prompt, w = start + 'OLO' + has;
+  say(a, { word: 'x' });
+  await until(() => a.v.err === 'For kort', 1000, 'for kort ord');
+  if (start !== 'X' || has) { say(a, { word: 'qqq' }); await until(() => /^Må/.test(a.v.err), 1000, 'feil bokstav'); }
+  say(a, { typing: 'hei<b>' });
+  await until(() => bots.every((b) => b === a || b.v.typed === 'HEIB'), 1000, 'dei andre ser det som blir skrive');
+  say(a, { word: w });
+  await until(() => holder() && holder() !== a, 1000, 'bomba vidare');
+  const c = holder(), other = bots.find((b) => b !== a && b !== c);
+  say(c, { word: w });
+  await until(() => c.v.err === 'Alt brukt', 1000, 'brukt ord');
+  say(a, { veto: 1 }); // kan ikkje dømme sitt eige ord
+  say(c, { veto: 1 });
+  say(c, { veto: 1 }); // éi stemme per person
+  await sleep(200);
+  assert.equal(holder(), c);
+  assert.equal(other.v.votes, 1);
+  say(other, { veto: 1 });
+  await until(() => a.v.phase === 'hold' && a.v.back, 1000, 'bomba tilbake');
+  bots.forEach((b) => b.ws.close());
+  console.log('✓ Ordbomba: bokstavkrav, brukte ord og «Tull!»');
+};
+
+const skipsGone = async () => {
+  const bots = [0, 1, 2].map((i) => bot(i, 'sg'));
+  bots.forEach((b) => { b.manual = true; });
+  await bots[0].open({ t: 'create', name: 'A' });
+  for (const b of bots.slice(1)) await b.open({ t: 'join', code: bots[0].room.code, name: 'B' });
+  bots[0].ws.send(JSON.stringify({ t: 'start', game: 'word' }));
+  await until(() => bots.every((b) => b.v), 8000, 'ordbomba i gang');
+  const holder = bots.find((b) => b.v.phase === 'hold');
+  const [gone, stay] = bots.filter((b) => b !== holder);
+  gone.ws.terminate();
+  await sleep(200);
+  const pass = (b, w) => b.ws.send(JSON.stringify({ t: 'in', n: b.v.n, word: (b.v.prompt.start || '') + w + (b.v.prompt.has || '') }));
+  // Fleire sendingar, så bomba må ha passert den fråverande.
+  for (const [i, [from, to]] of [[holder, stay], [stay, holder], [holder, stay], [stay, holder]].entries()) {
+    pass(from, 'OLO' + 'ABCD'[i]);
+    await until(() => to.v.phase === 'hold', 1000, 'bomba hoppar over den som er borte');
+  }
+  [holder, stay].forEach((b) => b.ws.close());
+  console.log('✓ Ordbomba hoppar over dei som har mista nettet');
+};
+
+const evening = async () => {
+  const names = ['Per', 'Pål', 'Espen'];
+  const bots = names.map((_, i) => bot(i, 'tour'));
+  await bots[0].open({ t: 'create', name: names[0] });
+  const code = bots[0].room.code;
+  for (const i of [1, 2]) await bots[i].open({ t: 'join', code, name: names[i] });
+  const say = (b, m) => b.ws.send(JSON.stringify(m));
+  const get = (name) => bots[0].room.players.find((p) => p.name === name);
+  say(bots[1], { t: 'dry', on: true });
+  say(bots[1], { t: 'tour', games: ['taps'] }); // ikkje vert
+  say(bots[0], { t: 'tour', games: ['taps', 'clock', 'finst-ikkje'] });
+  await until(() => bots.every((b) => b.room.phase === 'results'), 40000, 'første leik i turneringa');
+  assert.deepEqual([bots[0].room.tour.i, bots[0].room.tour.of], [1, 2]);
+  assert.equal(get('Pål').dry, true);
+  const rich = bots.find((b) => b.room.players.find((p) => p.id === b.room.me).bank === 5);
+  const victim = bots.find((b) => b !== rich);
+  say(rich, { t: 'buy', to: rich.room.me, item: 'slurk' });   // seg sjølv
+  say(rich, { t: 'buy', to: victim.room.me, item: 'shot' });
+  say(rich, { t: 'buy', to: victim.room.me, item: 'slurk' }); // tomt for poeng
+  await until(() => bots[0].room.hits.length, 1000, 'straffa');
+  await sleep(150);
+  assert.equal(bots[0].room.hits.length, 1);
+  assert.deepEqual([rich.room.players.find((p) => p.id === rich.room.me)].map((p) => [p.score, p.bank]), [[5, 0]]);
+  say(bots[0], { t: 'start', game: 'mole' }); // turneringa bestemmer rekkjefølgja
+  say(bots[0], { t: 'next' });
+  await until(() => bots.every((b) => b.room.phase === 'results' && b.room.tour.i === 2), 40000, 'andre leik');
+  assert.equal(bots[0].room.tour.next, undefined);
+  // Ein som går heim, er framleis med i oppsummeringa.
+  const quitter = bots[2], quitScore = get('Espen').score;
+  say(quitter, { t: 'leave' });
+  await until(() => bots[0].room.players.length === 2, 1000, 'Espen gjekk');
+  say(bots[0], { t: 'finish' });
+  await until(() => bots[1].room.phase === 'summary', 1000, 'oppsummeringa');
+  const s = bots[1].room.summary;
+  assert.equal(s.length, 3);
+  assert.equal(s.find((p) => p.name === 'Espen').score, quitScore);
+  assert.equal(s.reduce((n, p) => n + p.gotValue, 0), 5);
+  assert.equal(s.find((p) => p.id === victim.room.me).got.shot, 1);
+  assert.ok(s[0].score >= s[1].score && s[1].score >= s[2].score);
+  quitter.ws.close();
+  await quitter.open({ t: 'join', code, name: 'Espen' });
+  assert.equal(get('Espen').score, quitScore);
+  say(bots[0], { t: 'lobby' });
+  await until(() => bots[0].room.phase === 'lobby', 1000, 'ny kveld');
+  assert.ok(bots[0].room.players.every((p) => !p.score && !p.bank));
+  bots.forEach((b) => b.ws.close());
+  console.log('✓ Turnering, straff, oppsummering og ny kveld');
+};
+
+let bad = 0;
+await Promise.all([...GAMES.map((g) => playOne(g)), reconnect(), wordRules(), skipsGone(), evening()].map((p) => p.catch((e) => { bad++; console.error('✗', e.message); })));
+try {
+  const s = await (await fetch(`http://localhost:${PORT}/api/history`)).json();
+  assert.equal(s.total, GAMES.length + 2);
+  assert.equal(s.games.filter((g) => g.game === 'kveld').length, 1);
+  assert.equal(s.people.reduce((n, p) => n + (p.got.shot || 0), 0), 1);
+  assert.equal(readFileSync(hfile, 'utf8').trim().split('\n').length, GAMES.length + 3);
+  const kari = s.people.find((p) => p.name === 'Kari');
+  assert.equal(kari.games, GAMES.length);
+  assert.equal(kari.wins, s.games.filter((g) => g.results.some((r) => r.name === 'Kari' && r.rank === 1)).length);
+  console.log('✓ Historikk: alle spela er lagra og talde');
+} catch (e) { bad++; console.error('✗ Historikk:', e.message); }
+if (errors) { bad++; console.error(errors); }
+srv.kill();
+process.exit(bad ? 1 : 0);

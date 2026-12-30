@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: mobilfest
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --ignore-scripts
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: SUPABASE_URL
+        value: https://lbztacugzjdfrjcevreb.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false
